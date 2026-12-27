@@ -11,18 +11,25 @@ export const runtime = 'nodejs';
 
 let liveOrgState = { ...INITIAL_BILLING_STATE };
 
+function noStoreJson(body: unknown, status: number): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const webhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_KEY;
 
   if (!webhookSecret) {
-    return NextResponse.json(
+    return noStoreJson(
       {
         error:
           'DODO_PAYMENTS_WEBHOOK_KEY is not configured. Live webhook verification is blocked until configured in Settings > Secrets.',
         blocked: true,
       },
-      { status: 503 }
+      503
     );
   }
 
@@ -37,7 +44,7 @@ export async function POST(req: NextRequest) {
   );
 
   if (!valid) {
-    return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
+    return noStoreJson({ error: 'Invalid webhook signature.' }, 401);
   }
 
   let event: DodoWebhookEvent;
@@ -48,7 +55,7 @@ export async function POST(req: NextRequest) {
       data?: DodoWebhookEvent['data'];
     };
     if (!isSupportedDodoEventType(parsed.type)) {
-      return NextResponse.json({ error: 'Unsupported webhook event type.' }, { status: 400 });
+      return noStoreJson({ error: 'Unsupported webhook event type.' }, 400);
     }
     event = {
       webhookId,
@@ -57,13 +64,13 @@ export async function POST(req: NextRequest) {
       data: parsed.data ?? {},
     };
   } catch {
-    return NextResponse.json({ error: 'Malformed JSON body.' }, { status: 400 });
+    return noStoreJson({ error: 'Malformed JSON body.' }, 400);
   }
 
   const outcome = applyDodoWebhookTransition(liveOrgState, event);
   liveOrgState = outcome.nextState;
 
-  return NextResponse.json(
+  return noStoreJson(
     {
       received: true,
       duplicate: outcome.duplicate,
@@ -73,6 +80,6 @@ export async function POST(req: NextRequest) {
       plan: liveOrgState.plan,
       status: liveOrgState.status,
     },
-    { status: 200 }
+    200
   );
 }

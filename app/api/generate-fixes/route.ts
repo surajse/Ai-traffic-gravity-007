@@ -6,9 +6,17 @@ import {
   withTimeout,
 } from '@/lib/fix-response';
 import { GEMINI_MODEL, getGeminiClient } from '@/lib/gemini';
+import { normalizeAuditUrl } from '@/lib/ssrf-guard';
 
 export const runtime = 'nodejs';
 const FIX_GENERATION_TIMEOUT_MS = 20_000;
+
+function noStoreJson(body: unknown, status: number): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
 
 const FixRequestSchema = z.object({
   url: z.string().url().max(2048),
@@ -31,32 +39,42 @@ export async function POST(req: NextRequest) {
     const json = await req.json();
     const checked = FixRequestSchema.safeParse(json);
     if (!checked.success) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: 'Invalid audit payload supplied for fix generation.' },
-        { status: 400 }
+        400
       );
     }
     payload = checked.data;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    return noStoreJson({ error: 'Invalid JSON request body.' }, 400);
+  }
+
+  let safeUrl: URL;
+  try {
+    safeUrl = normalizeAuditUrl(payload.url);
+  } catch (err) {
+    return noStoreJson(
+      { error: err instanceof Error ? err.message : 'Blocked or invalid URL.' },
+      400
+    );
   }
 
   let ai;
   try {
     ai = getGeminiClient();
   } catch (err) {
-    return NextResponse.json(
+    return noStoreJson(
       {
         error: err instanceof Error ? err.message : 'Gemini API key is not configured.',
         blocked: true,
       },
-      { status: 503 }
+      503
     );
   }
 
   const prompt = [
-    `Domain: ${payload.hostname}`,
-    `URL: ${payload.url}`,
+    `Domain: ${safeUrl.hostname}`,
+    `URL: ${safeUrl.href}`,
     `Deterministic Gravity Score: ${payload.score}/100`,
     '',
     'Failed/Weak Checks:',
@@ -99,27 +117,27 @@ export async function POST(req: NextRequest) {
 
     const validated = parseAndValidateFixesResponse(interaction.output_text ?? '');
     if (!validated.ok) {
-      return NextResponse.json({ error: validated.error }, { status: 502 });
+      return noStoreJson({ error: validated.error }, 502);
     }
 
-    return NextResponse.json(
+    return noStoreJson(
       {
         ...validated.data,
         model: GEMINI_MODEL,
       },
-      { status: 200 }
+      200
     );
   } catch (err) {
     if (err instanceof TimeoutError) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           error: `Fix generation timed out after ${Math.round(FIX_GENERATION_TIMEOUT_MS / 1000)}s. Please try again.`,
         },
-        { status: 504 }
+        504
       );
     }
     const message =
       err instanceof Error ? err.message : 'Unable to generate enriched GEO artifacts.';
-    return NextResponse.json({ error: message }, { status: 502 });
+    return noStoreJson({ error: message }, 502);
   }
 }

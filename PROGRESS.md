@@ -30,6 +30,7 @@
 - [x] Milestone 12 CI pipeline parity, root `typecheck`/`test` scripts, and `DEPLOY.md` sync (`.github/workflows/ci.yml`, `package.json`, `DEPLOY.md`, `lib/packaging-contracts.test.ts`)
 - [x] Milestone 13 iframe-safe HTTP security headers (`next.config.ts`) & encrypted backup workflow hardening (`.github/workflows/backup-postgres.yml`)
 - [x] Milestone 14 bounded audit cache (`lib/bounded-cache.ts`, `app/api/audit/route.ts`) & truthful `botVerified: false` telemetry hardening (`app/api/ingest/route.ts`, `lib/bounded-cache.test.ts`)
+- [x] Milestone 15 final local API hardening (`normalizeAuditUrl` guard in `generate-fixes`, `Cache-Control: no-store` on all 4 mutating API routes, `DEPLOY.md` synced to 49 tests) — local engineering launch-ready pending external rollout
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
@@ -37,6 +38,6 @@
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Follow `DEPLOY.md` step-by-step to push to GitHub, apply Supabase RLS and Cloudflare D1 migrations, deploy `infra/edge-worker/worker.ts`, and verify a $1 live Dodo Payments webhook.
+Local engineering (Milestones 1–15) is launch-ready. Follow `DEPLOY.md` step-by-step to push to GitHub, apply Supabase RLS and Cloudflare D1 migrations, deploy `infra/edge-worker/worker.ts`, and verify a $1 live Dodo Payments webhook.
 
 

@@ -188,5 +188,24 @@ test('backup-postgres.yml enforces umask 077, EXIT trap cleanup, non-empty check
   assert.match(backupWorkflow, /AES256/);
 });
 
+test('mutating API routes enforce Cache-Control: no-store and generate-fixes validates URL with normalizeAuditUrl', () => {
+  const generateFixes = readText('app/api/generate-fixes/route.ts');
+  assert.match(generateFixes, /import \{ normalizeAuditUrl \} from '@\/lib\/ssrf-guard'/);
+  assert.match(generateFixes, /normalizeAuditUrl\(payload\.url\)/);
+  assert.match(generateFixes, /model:\s*GEMINI_MODEL/);
+
+  for (const routePath of [
+    'app/api/audit/route.ts',
+    'app/api/generate-fixes/route.ts',
+    'app/api/ingest/route.ts',
+    'app/api/webhooks/dodo/route.ts',
+  ]) {
+    assert.equal(fileExists(routePath), true, `${routePath} must exist`);
+    const source = readText(routePath);
+    assert.match(source, /'Cache-Control':\s*'no-store'/, `${routePath} must set Cache-Control: no-store`);
+  }
+});
+
+
 
 

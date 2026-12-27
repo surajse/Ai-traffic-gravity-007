@@ -22,6 +22,13 @@ const MAX_AUDIT_CACHE_ENTRIES = 200;
 
 const auditCache = new BoundedTtlCache<GravityAuditResult>(MAX_AUDIT_CACHE_ENTRIES, CACHE_TTL_MS);
 
+function noStoreJson(body: unknown, status: number): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 async function assertPublicDnsResolution(hostname: string): Promise<void> {
   const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (net.isIP(cleanHost) !== 0) {
@@ -112,14 +119,14 @@ export async function POST(req: NextRequest) {
     const json = await req.json();
     const checked = RequestSchema.safeParse(json);
     if (!checked.success) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: 'Please provide a valid URL to scan.' },
-        { status: 400 }
+        400
       );
     }
     parsedBody = checked.data;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    return noStoreJson({ error: 'Invalid JSON request body.' }, 400);
   }
 
   let targetUrl: URL;
@@ -128,13 +135,13 @@ export async function POST(req: NextRequest) {
     await assertPublicDnsResolution(targetUrl.hostname);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Invalid URL.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return noStoreJson({ error: message }, 400);
   }
 
   const cacheKey = targetUrl.href;
   const cached = auditCache.get(cacheKey);
   if (!parsedBody.forceRefresh && cached) {
-    return NextResponse.json({ ...cached, cached: true }, { status: 200 });
+    return noStoreJson({ ...cached, cached: true }, 200);
   }
 
   const origin = targetUrl.origin;
@@ -147,12 +154,12 @@ export async function POST(req: NextRequest) {
   ]);
 
   if (!htmlRes) {
-    return NextResponse.json(
+    return noStoreJson(
       {
         error: `Unable to reach ${targetUrl.hostname} from the scanner environment (timeout or outbound network restricted). You can still inspect the pre-loaded sample audit in Console.`,
         blocked: true,
       },
-      { status: 502 }
+      502
     );
   }
 
@@ -174,5 +181,5 @@ export async function POST(req: NextRequest) {
 
   auditCache.set(cacheKey, result);
 
-  return NextResponse.json({ ...result, cached: false }, { status: 200 });
+  return noStoreJson({ ...result, cached: false }, 200);
 }
