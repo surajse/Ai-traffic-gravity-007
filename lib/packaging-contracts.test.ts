@@ -167,4 +167,26 @@ test('CI workflow and root package.json enforce full verification parity', () =>
   assert.match(ci, /npm run build/);
 });
 
+test('next.config.ts enforces iframe-safe security headers and hides X-Powered-By', () => {
+  assert.equal(fileExists('next.config.ts'), true);
+  const nextConfig = readText('next.config.ts');
+  assert.match(nextConfig, /poweredByHeader:\s*false/);
+  assert.match(nextConfig, /X-Content-Type-Options[\s\S]*nosniff/);
+  assert.match(nextConfig, /Referrer-Policy[\s\S]*strict-origin-when-cross-origin/);
+  assert.match(nextConfig, /Permissions-Policy[\s\S]*camera=\(\)/);
+  assert.match(nextConfig, /X-DNS-Prefetch-Control[\s\S]*off/);
+  assert.equal(/x-frame-options/i.test(nextConfig), false, 'Must not block AI Studio preview iframe');
+});
+
+test('backup-postgres.yml enforces umask 077, EXIT trap cleanup, non-empty check, AES256, and sha256sum sidecar', () => {
+  assert.equal(fileExists('.github/workflows/backup-postgres.yml'), true);
+  const backupWorkflow = readText('.github/workflows/backup-postgres.yml');
+  assert.match(backupWorkflow, /umask 077/);
+  assert.match(backupWorkflow, /trap /);
+  assert.match(backupWorkflow, /test -s "\$OUT_FILE"/);
+  assert.match(backupWorkflow, /sha256sum "\$OUT_FILE"/);
+  assert.match(backupWorkflow, /AES256/);
+});
+
+
 

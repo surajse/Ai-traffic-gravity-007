@@ -38,14 +38,21 @@ jobs:
           : "${R2_ACCESS_KEY_ID:?Missing R2_ACCESS_KEY_ID secret}"
           : "${R2_SECRET_ACCESS_KEY:?Missing R2_SECRET_ACCESS_KEY secret}"
 
+          umask 077
+
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
           OUT_FILE="/tmp/aitg-postgres-${STAMP}.sql.gz.gpg"
+          SUM_FILE="${OUT_FILE}.sha256"
+          trap 'rm -f "$OUT_FILE" "$SUM_FILE"' EXIT
 
           pg_dump --no-owner --no-privileges "$SUPABASE_DB_URL" \
             | gzip -9 \
             | gpg --batch --yes --symmetric --cipher-algo AES256 \
                   --passphrase-fd 3 3<<<"$BACKUP_ENCRYPTION_PASSPHRASE" \
                   -o "$OUT_FILE"
+
+          test -s "$OUT_FILE"
+          sha256sum "$OUT_FILE" > "$SUM_FILE"
 
           AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
           AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
@@ -54,4 +61,9 @@ jobs:
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
             --region auto
 
-          rm -f "$OUT_FILE"
+          AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+          AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+          aws s3 cp "$SUM_FILE" \
+            "s3://${R2_BACKUP_BUCKET}/postgres/${STAMP}.sql.gz.gpg.sha256" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --region auto
