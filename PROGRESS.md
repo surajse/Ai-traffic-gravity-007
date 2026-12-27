@@ -21,12 +21,13 @@
 - [x] GitOps CI & daily encrypted Postgres backup workflows (`.github/workflows/ci.yml`, `.github/workflows/backup-postgres.yml`)
 - [x] Full GEO/SEO dogfooding: `/llms-full.txt`, programmatic `/bots/[slug]` pages with `TechArticle` JSON-LD, `/docs.md` mirror, sitemap & tests (`lib/geo-dogfood.ts`, `lib/geo-dogfood.test.ts`)
 - [x] MIT MCP Server & CLI developer packages (`packages/mcp-server/`, `packages/cli/`) with SSRF protection and unit tests
+- [x] Milestone 6 pre-launch audit, static hygiene/secret scan, live HTTP/security sweep & `DEPLOY.md` runbook
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Configure live `DODO_PAYMENTS_WEBHOOK_KEY` and execute $1 live test charge (blocked: secret not set)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Initialize Git remote on GitHub with required repository secrets, provision live Supabase + Cloudflare D1/R2/KV credentials, set `DODO_PAYMENTS_WEBHOOK_KEY`, and deploy `infra/edge-worker/worker.ts`.
+Follow `DEPLOY.md` step-by-step to push to GitHub, apply Supabase RLS and Cloudflare D1 migrations, deploy `infra/edge-worker/worker.ts`, and verify a $1 live Dodo Payments webhook.
 
 
