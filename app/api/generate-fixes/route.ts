@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import {
+  TimeoutError,
+  parseAndValidateFixesResponse,
+  withTimeout,
+} from '@/lib/fix-response';
 import { GEMINI_MODEL, getGeminiClient } from '@/lib/gemini';
 
 export const runtime = 'nodejs';
+const FIX_GENERATION_TIMEOUT_MS = 20_000;
 
 const FixRequestSchema = z.object({
   url: z.string().url().max(2048),
@@ -66,51 +72,52 @@ export async function POST(req: NextRequest) {
   ].join('\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      system_instruction:
-        'You are a technical web standards engineer for AI Traffic Gravity. Output only factual, valid llms.txt Markdown, valid robots.txt directives, and strict valid Schema.org JSON-LD. Never hallucinate prices, reviews, or fake URLs. Never change or invent a numeric Gravity Score.',
-      input: prompt,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            llmsTxt: { type: 'string' },
-            robotsTxt: { type: 'string' },
-            jsonLd: { type: 'string' },
-            summary: { type: 'string' },
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: GEMINI_MODEL,
+        system_instruction:
+          'You are a technical web standards engineer for AI Traffic Gravity. Output only factual, valid llms.txt Markdown, valid robots.txt directives, and strict valid Schema.org JSON-LD. Never hallucinate prices, reviews, or fake URLs. Never change or invent a numeric Gravity Score.',
+        input: prompt,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              llmsTxt: { type: 'string' },
+              robotsTxt: { type: 'string' },
+              jsonLd: { type: 'string' },
+              summary: { type: 'string' },
+            },
+            required: ['llmsTxt', 'robotsTxt', 'jsonLd', 'summary'],
           },
-          required: ['llmsTxt', 'robotsTxt', 'jsonLd', 'summary'],
         },
-      },
-    });
+      }),
+      FIX_GENERATION_TIMEOUT_MS
+    );
 
-    const raw = interaction.output_text?.trim();
-    if (!raw) {
-      return NextResponse.json(
-        { error: 'The model returned an empty response.' },
-        { status: 502 }
-      );
+    const validated = parseAndValidateFixesResponse(interaction.output_text ?? '');
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 502 });
     }
-
-    const parsed = JSON.parse(raw) as {
-      llmsTxt: string;
-      robotsTxt: string;
-      jsonLd: string;
-      summary: string;
-    };
 
     return NextResponse.json(
       {
-        ...parsed,
+        ...validated.data,
         model: GEMINI_MODEL,
       },
       { status: 200 }
     );
   } catch (err) {
+    if (err instanceof TimeoutError) {
+      return NextResponse.json(
+        {
+          error: `Fix generation timed out after ${Math.round(FIX_GENERATION_TIMEOUT_MS / 1000)}s. Please try again.`,
+        },
+        { status: 504 }
+      );
+    }
     const message =
       err instanceof Error ? err.message : 'Unable to generate enriched GEO artifacts.';
     return NextResponse.json({ error: message }, { status: 502 });
