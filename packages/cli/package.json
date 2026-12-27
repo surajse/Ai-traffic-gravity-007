@@ -1,0 +1,37 @@
+{
+  "name": "@aitrafficgravity/cli",
+  "version": "0.1.0",
+  "description": "Lightweight CLI runner for deterministic AI Traffic Gravity audits, verified bot lookups, and robots.txt policy generation.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "bin": {
+    "gravity": "./index.ts"
+  },
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "index.ts"
+  ],
+  "keywords": [
+    "cli",
+    "ai-traffic",
+    "geo-audit",
+    "robots-txt",
+    "crawlers"
+  ],
+  "homepage": "https://aitrafficgravity.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aitrafficgravity/aitrafficgravity.git",
+    "directory": "packages/cli"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

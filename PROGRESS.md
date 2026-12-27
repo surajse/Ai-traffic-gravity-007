@@ -25,9 +25,11 @@
 - [x] Milestone 7 billing statechart hardening: +/-300s Standard Webhooks replay window, usage-only `past_due` preservation, `unpaused` note fix, and event type allowlist (`lib/webhook-verify.ts`, `lib/billing-state.ts`, `app/api/webhooks/dodo/route.ts`)
 - [x] Milestone 8 fix-generation hardening: 20s bounded timeout (`504`), Zod output validation & JSON-LD script safety (`lib/fix-response.ts`, `app/api/generate-fixes/route.ts`, `lib/fix-response.test.ts`)
 - [x] Milestone 9 open-source `README.md` & final console responsive verification (`/audit`, `/policies`, `/settings`, `/docs`, `Cmd+K` palette at `1440x900` & `390x844`)
+- [x] Milestone 10 open-source licensing & publish-ready package manifests (root AGPL-3.0 `LICENSE`, MIT `package.json`/`README.md` for `edge-sdk`, `mcp-server`, `cli`, `pnpm-workspace.yaml`, `turbo.json`, `lib/packaging-contracts.test.ts`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
+- [!] Publish MIT packages to npm & push repo to GitHub (blocked: git repo and npm registry auth not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action

@@ -1,0 +1,52 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (c) 2026 AI Traffic Gravity Contributors
+
+This repository is dual-licensed to keep developer tooling friction-free while
+ensuring the hosted control plane and edge ingestion worker remain open source.
+
+==============================================================================
+1. AGPL-3.0 Licensed Scope (Default)
+==============================================================================
+
+Unless a subdirectory contains its own LICENSE file, all source code in this
+repository—including the Next.js Control Plane (`app/`, `components/`, `lib/`),
+database migrations (`supabase/`), and Cloudflare Worker ingestion service
+(`infra/`)—is licensed under the GNU Affero General Public License v3.0
+(SPDX-License-Identifier: AGPL-3.0-only).
+
+Summary of Key Terms:
+- Freedom to use, study, modify, and redistribute the software.
+- Modifications and derivative works distributed or offered as a network
+  service MUST make their Corresponding Source available to users under
+  AGPL-3.0-only (Section 13 — Remote Network Interaction).
+- Provided "AS IS" without warranty of any kind, express or implied.
+
+Canonical Full License Text:
+https://www.gnu.org/licenses/agpl-3.0.txt
+
+==============================================================================
+2. MIT Licensed Packages (Explicit Exception)
+==============================================================================
+
+The following client and developer tooling packages are licensed exclusively
+under the MIT License (see each package's local `LICENSE` file):
+
+- `packages/edge-sdk`   (`@aitrafficgravity/edge`)
+- `packages/mcp-server` (`@aitrafficgravity/mcp-server`)
+- `packages/cli`        (`@aitrafficgravity/cli`)
+
+You may embed, bundle, modify, and distribute those packages in proprietary or
+open-source applications under the terms of their respective MIT `LICENSE`
+files without triggering AGPL-3.0 obligations.
+
+==============================================================================
+3. Trademarks & Commercial Licensing
+==============================================================================
+
+No trademark license is granted under AGPL-3.0 or MIT. See `TRADEMARK.md` for
+brand usage rules regarding "AI Traffic Gravity" and `aitrafficgravity.com`.
+
+For commercial/proprietary licensing inquiries regarding the control plane,
+please see `README.md` and `TRADEMARK.md`.

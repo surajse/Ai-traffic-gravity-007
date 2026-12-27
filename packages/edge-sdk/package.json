@@ -1,0 +1,35 @@
+{
+  "name": "@aitrafficgravity/edge",
+  "version": "0.1.0",
+  "description": "Fail-open, zero-cookie edge telemetry SDK and AI referral beacon for AI Traffic Gravity.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "index.ts"
+  ],
+  "keywords": [
+    "ai-traffic",
+    "geo",
+    "edge-sdk",
+    "cloudflare-workers",
+    "crawler-telemetry",
+    "zero-cookie"
+  ],
+  "homepage": "https://aitrafficgravity.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aitrafficgravity/aitrafficgravity.git",
+    "directory": "packages/edge-sdk"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

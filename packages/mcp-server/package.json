@@ -1,0 +1,35 @@
+{
+  "name": "@aitrafficgravity/mcp-server",
+  "version": "0.1.0",
+  "description": "JSON-RPC 2.0 MCP tool handler for deterministic Gravity Audits, verified AI bot lookups, and robots.txt policy generation.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "index.ts"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-traffic",
+    "geo-audit",
+    "robots-txt",
+    "ssrf-safe"
+  ],
+  "homepage": "https://aitrafficgravity.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aitrafficgravity/aitrafficgravity.git",
+    "directory": "packages/mcp-server"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
