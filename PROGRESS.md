@@ -17,10 +17,14 @@
 - [x] Supabase Postgres RLS migration (`supabase/migrations/0001_init_rls.sql`)
 - [x] Cloudflare D1 hourly rollup DDL (`infra/d1/schema.sql`) & Edge Worker scaffold (`infra/edge-worker/worker.ts`, `wrangler.toml.example`)
 - [x] Persistence contracts & cross-tenant RLS/idempotency/worker unit tests (`lib/persistence-contracts.ts`, `lib/persistence-contracts.test.ts`)
+- [x] Fail-open MIT Edge SDK & zero-cookie AI referral beacon (`packages/edge-sdk/LICENSE`, `packages/edge-sdk/index.ts`, `packages/edge-sdk/edge-sdk.test.ts`)
+- [x] GitOps CI & daily encrypted Postgres backup workflows (`.github/workflows/ci.yml`, `.github/workflows/backup-postgres.yml`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Configure live `DODO_PAYMENTS_WEBHOOK_KEY` and execute $1 live test charge (blocked: secret not set)
+- [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Provision live Supabase + Cloudflare D1/R2/KV credentials, apply `supabase/migrations/0001_init_rls.sql` and `infra/d1/schema.sql`, set `DODO_PAYMENTS_WEBHOOK_KEY`, and deploy `infra/edge-worker/worker.ts`.
+Initialize Git remote on GitHub with required repository secrets, provision live Supabase + Cloudflare D1/R2/KV credentials, set `DODO_PAYMENTS_WEBHOOK_KEY`, and deploy `infra/edge-worker/worker.ts`.
+
 
