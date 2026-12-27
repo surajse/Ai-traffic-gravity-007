@@ -7,13 +7,18 @@
   "type": "module",
   "main": "./index.ts",
   "types": "./index.ts",
+  "bin": {
+    "gravity-mcp": "./stdio.ts"
+  },
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./stdio": "./stdio.ts"
   },
   "files": [
     "LICENSE",
     "README.md",
-    "index.ts"
+    "index.ts",
+    "stdio.ts"
   ],
   "keywords": [
     "mcp",

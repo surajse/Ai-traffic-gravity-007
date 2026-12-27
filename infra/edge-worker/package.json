@@ -1,0 +1,13 @@
+{
+  "name": "@aitrafficgravity/edge-worker",
+  "version": "0.1.0",
+  "description": "Cloudflare Worker ingestion endpoint for AI Traffic Gravity (KV auth cache, R2 NDJSON archival, D1 hourly rollups).",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "./worker.ts",
+  "types": "./worker.ts",
+  "engines": {
+    "node": ">=20"
+  }
+}

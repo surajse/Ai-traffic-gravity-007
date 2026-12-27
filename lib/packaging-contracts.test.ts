@@ -125,3 +125,23 @@ test('pnpm-workspace.yaml and turbo.json are valid and non-destructive', () => {
   assert.equal(fileExists('app/page.tsx'), true);
   assert.equal(fileExists('package.json'), true);
 });
+
+test('mcp-server exposes ./stdio bin and infra/edge-worker declares private AGPL-3.0-only manifest', () => {
+  const mcpManifest = JSON.parse(readText('packages/mcp-server/package.json')) as PackageManifest;
+  const mcpExports = mcpManifest.exports as Record<string, unknown>;
+  assert.equal(mcpExports['./stdio'], './stdio.ts');
+  assert.equal(fileExists('packages/mcp-server/stdio.ts'), true);
+  const mcpBin = mcpManifest.bin as Record<string, unknown>;
+  assert.equal(mcpBin['gravity-mcp'], './stdio.ts');
+  assert.equal((mcpManifest.files as string[]).includes('stdio.ts'), true);
+
+  assert.equal(fileExists('infra/edge-worker/package.json'), true);
+  const workerManifest = JSON.parse(readText('infra/edge-worker/package.json')) as PackageManifest;
+  assert.equal(workerManifest.name, '@aitrafficgravity/edge-worker');
+  assert.equal(workerManifest.private, true);
+  assert.equal(workerManifest.license, 'AGPL-3.0-only');
+  assert.equal(workerManifest.type, 'module');
+  assert.equal(workerManifest.main, './worker.ts');
+  assert.equal(fileExists('infra/edge-worker/worker.ts'), true);
+});
+

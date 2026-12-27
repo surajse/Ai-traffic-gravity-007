@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+import { pathToFileURL } from 'node:url';
 import { AI_BOT_REGISTRY, buildRobotsSnippet } from '../../lib/bot-registry';
 import type { BotPurpose, GravityAuditResult, PolicyPresetId } from '../../lib/types';
 import { buildRobotsPolicyDocument, handleMcpRequest } from '../mcp-server/index';
@@ -153,3 +155,17 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   stderr(`Unknown command: ${command}\nRun "gravity --help" for usage.`);
   return 1;
 }
+
+const entryArg = process.argv[1];
+if (entryArg && pathToFileURL(entryArg).href === import.meta.url) {
+  runCli(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Unexpected CLI error.';
+      console.error(message);
+      process.exitCode = 1;
+    });
+}
+

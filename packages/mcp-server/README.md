@@ -13,6 +13,23 @@ MIT-licensed JSON-RPC 2.0 **Model Context Protocol (MCP)** tool handler for **AI
   - `lookup_ai_bot` — queries all 16 verified crawlers by slug, name, operator, or User-Agent token.
   - `generate_robots_policy` — renders `robots.txt` policies for `visibility`, `protect_training`, or `monetize_402`.
 
+## MCP Client (`stdio`) Setup
+
+Run the line-delimited JSON-RPC 2.0 server over `stdin`/`stdout` (Claude Desktop, Cursor, Windsurf):
+
+```json
+{
+  "mcpServers": {
+    "ai-traffic-gravity": {
+      "command": "npx",
+      "args": ["--yes", "tsx", "packages/mcp-server/stdio.ts"]
+    }
+  }
+}
+```
+
+Malformed JSON lines return a `-32700` parse error without terminating the session.
+
 ## Security
 
 Every outbound fetch validates the URL scheme (`http`/`https`), blocks loopback, RFC1918 private ranges, link-local metadata endpoints, and IPv6 ULA addresses, and re-validates DNS on redirects.

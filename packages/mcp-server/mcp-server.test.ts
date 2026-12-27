@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { MCP_TOOLS, handleMcpRequest } from './index';
+import { runMcpStdio } from './stdio';
 
 test('MCP initialize and tools/list return protocol info and all 3 tools', async () => {
   const initRes = await handleMcpRequest({
@@ -124,3 +126,44 @@ test('generate_robots_policy generates valid preset robots.txt output', async ()
   assert.equal(data.robotsTxt.includes('User-agent: GPTBot\nDisallow: /'), true);
   assert.equal(data.robotsTxt.includes('User-agent: OAI-SearchBot\nAllow: /'), true);
 });
+
+test('runMcpStdio handles initialize, tools/list, blank lines, -32700 parse error, and SSRF block', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let collected = '';
+  output.setEncoding('utf8');
+  output.on('data', (chunk: string) => {
+    collected += chunk;
+  });
+
+  const runner = runMcpStdio(input, output);
+  input.write('\n   \n');
+  input.write('{"jsonrpc":"2.0","id":1,"method":"initialize"}\n');
+  input.write('{bad json\n');
+  input.write('{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n');
+  input.write(
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"audit_site_gravity","arguments":{"url":"http://127.0.0.1"}}}\n'
+  );
+  input.end();
+
+  await runner;
+
+  const lines = collected
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { id: number | null; result?: Record<string, unknown>; error?: { code: number } });
+
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0].id, 1);
+  assert.equal(
+    (lines[0].result?.serverInfo as { name: string } | undefined)?.name,
+    'ai-traffic-gravity-mcp'
+  );
+  assert.equal(lines[1].id, null);
+  assert.equal(lines[1].error?.code, -32700);
+  assert.equal(lines[2].id, 2);
+  assert.equal((lines[2].result?.tools as Array<{ name: string }>).length, MCP_TOOLS.length);
+  assert.equal(lines[3].id, 3);
+  assert.equal(lines[3].error?.code, -32602);
+});
+
