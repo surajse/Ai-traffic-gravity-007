@@ -22,8 +22,9 @@
 - [x] Full GEO/SEO dogfooding: `/llms-full.txt`, programmatic `/bots/[slug]` pages with `TechArticle` JSON-LD, `/docs.md` mirror, sitemap & tests (`lib/geo-dogfood.ts`, `lib/geo-dogfood.test.ts`)
 - [x] MIT MCP Server & CLI developer packages (`packages/mcp-server/`, `packages/cli/`) with SSRF protection and unit tests
 - [x] Milestone 6 pre-launch audit, static hygiene/secret scan, live HTTP/security sweep & `DEPLOY.md` runbook
+- [x] Milestone 7 billing statechart hardening: +/-300s Standard Webhooks replay window, usage-only `past_due` preservation, `unpaused` note fix, and event type allowlist (`lib/webhook-verify.ts`, `lib/billing-state.ts`, `app/api/webhooks/dodo/route.ts`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
-- [!] Configure live `DODO_PAYMENTS_WEBHOOK_KEY` and execute $1 live test charge (blocked: secret not set)
+- [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 

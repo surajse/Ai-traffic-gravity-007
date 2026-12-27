@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   applyDodoWebhookTransition,
+  isSupportedDodoEventType,
   type DodoWebhookEvent,
 } from '@/lib/billing-state';
 import { verifyStandardWebhookSignature } from '@/lib/webhook-verify';
@@ -42,10 +43,13 @@ export async function POST(req: NextRequest) {
   let event: DodoWebhookEvent;
   try {
     const parsed = JSON.parse(rawBody) as {
-      type: DodoWebhookEvent['type'];
+      type?: unknown;
       timestamp?: string;
       data?: DodoWebhookEvent['data'];
     };
+    if (!isSupportedDodoEventType(parsed.type)) {
+      return NextResponse.json({ error: 'Unsupported webhook event type.' }, { status: 400 });
+    }
     event = {
       webhookId,
       type: parsed.type,

@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 
+export interface WebhookVerifyOptions {
+  nowSeconds?: number;
+  toleranceSeconds?: number;
+}
+
 export function verifyStandardWebhookSignature(
   rawBody: string,
   headers: {
@@ -7,9 +12,20 @@ export function verifyStandardWebhookSignature(
     webhookTimestamp: string;
     webhookSignature: string;
   },
-  secret: string
+  secret: string,
+  options: WebhookVerifyOptions = {}
 ): boolean {
   if (!headers.webhookId || !headers.webhookTimestamp || !headers.webhookSignature || !secret) {
+    return false;
+  }
+
+  const parsedTs = Number(headers.webhookTimestamp);
+  if (!Number.isInteger(parsedTs) || parsedTs <= 0) {
+    return false;
+  }
+  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const toleranceSeconds = options.toleranceSeconds ?? 300;
+  if (Math.abs(nowSeconds - parsedTs) > toleranceSeconds) {
     return false;
   }
 

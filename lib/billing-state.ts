@@ -1,17 +1,29 @@
 import type { OrgBillingState, PlanTier } from './types';
 
+export const SUPPORTED_DODO_EVENT_TYPES = [
+  'subscription.active',
+  'subscription.renewed',
+  'subscription.plan_changed',
+  'subscription.past_due',
+  'subscription.on_hold',
+  'subscription.paused',
+  'subscription.unpaused',
+  'subscription.cancelled',
+  'dispute.opened',
+] as const;
+
+export type DodoEventType = (typeof SUPPORTED_DODO_EVENT_TYPES)[number];
+
+export function isSupportedDodoEventType(value: unknown): value is DodoEventType {
+  return (
+    typeof value === 'string' &&
+    (SUPPORTED_DODO_EVENT_TYPES as readonly string[]).includes(value)
+  );
+}
+
 export interface DodoWebhookEvent {
   webhookId: string;
-  type:
-    | 'subscription.active'
-    | 'subscription.renewed'
-    | 'subscription.plan_changed'
-    | 'subscription.past_due'
-    | 'subscription.on_hold'
-    | 'subscription.paused'
-    | 'subscription.unpaused'
-    | 'subscription.cancelled'
-    | 'dispute.opened';
+  type: DodoEventType;
   timestamp: string;
   data: {
     product_id?: string;
@@ -84,10 +96,16 @@ export function applyDodoWebhookTransition(
     case 'subscription.plan_changed':
     case 'subscription.unpaused': {
       const nextPlan = mapProductToPlan(event.data.product_id);
+      const resolvedPlan =
+        event.type === 'subscription.unpaused'
+          ? current.plan === 'free'
+            ? nextPlan
+            : current.plan
+          : nextPlan;
       return {
         nextState: {
           ...baseState,
-          plan: event.type === 'subscription.unpaused' ? current.plan === 'free' ? nextPlan : current.plan : nextPlan,
+          plan: resolvedPlan,
           status: 'active',
           pastDueEndsAt: null,
           currentPeriodEnd: event.data.current_period_end ?? current.currentPeriodEnd,
@@ -95,7 +113,7 @@ export function applyDodoWebhookTransition(
         duplicate: false,
         ignoredOutOfOrder: false,
         periodExtended: Boolean(event.data.current_period_end),
-        note: `Plan synced to ${event.type === 'subscription.unpaused' ? current.plan : nextPlan} (active).`,
+        note: `Plan synced to ${resolvedPlan} (active).`,
       };
     }
 
@@ -110,8 +128,8 @@ export function applyDodoWebhookTransition(
       return {
         nextState: {
           ...baseState,
-          status: 'active',
-          pastDueEndsAt: null,
+          status: hasSubscriptionPeriod ? 'active' : current.status,
+          pastDueEndsAt: hasSubscriptionPeriod ? null : current.pastDueEndsAt,
           currentPeriodEnd: nextPeriodEnd,
         },
         duplicate: false,
@@ -119,7 +137,7 @@ export function applyDodoWebhookTransition(
         periodExtended: hasSubscriptionPeriod,
         note: hasSubscriptionPeriod
           ? 'Subscription renewed and billing period extended.'
-          : 'Usage-only threshold charge recorded; subscription period preserved.',
+          : 'Usage-only threshold charge recorded; subscription period and status preserved.',
       };
     }
 
