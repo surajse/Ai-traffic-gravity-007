@@ -2,6 +2,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { BoundedTtlCache } from '@/lib/bounded-cache';
 import { evaluateGravityAudit } from '@/lib/geo-auditor';
 import { isBlockedIpAddress, normalizeAuditUrl } from '@/lib/ssrf-guard';
 import type { GravityAuditResult } from '@/lib/types';
@@ -17,7 +18,9 @@ const CACHE_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 const MAX_HTML_BYTES = 1_500_000;
 
-const auditCache = new Map<string, { result: GravityAuditResult; expiresAt: number }>();
+const MAX_AUDIT_CACHE_ENTRIES = 200;
+
+const auditCache = new BoundedTtlCache<GravityAuditResult>(MAX_AUDIT_CACHE_ENTRIES, CACHE_TTL_MS);
 
 async function assertPublicDnsResolution(hostname: string): Promise<void> {
   const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
@@ -130,8 +133,8 @@ export async function POST(req: NextRequest) {
 
   const cacheKey = targetUrl.href;
   const cached = auditCache.get(cacheKey);
-  if (!parsedBody.forceRefresh && cached && cached.expiresAt > Date.now()) {
-    return NextResponse.json({ ...cached.result, cached: true }, { status: 200 });
+  if (!parsedBody.forceRefresh && cached) {
+    return NextResponse.json({ ...cached, cached: true }, { status: 200 });
   }
 
   const origin = targetUrl.origin;
@@ -161,15 +164,15 @@ export async function POST(req: NextRequest) {
     url: targetUrl.href,
     hostname: targetUrl.hostname,
     html: htmlRes.text,
-    robotsTxt: robotsRes && robotsRes.status < 400 ? robotsRes.text : null,
-    llmsTxt: llmsRes && llmsRes.status < 400 ? llmsRes.text : null,
+    robotsTxt: robotsRes && robotsRes.status >= 200 && robotsRes.status < 300 ? robotsRes.text : null,
+    llmsTxt: llmsRes && llmsRes.status >= 200 && llmsRes.status < 300 ? llmsRes.text : null,
     hasSitemap: sitemapValid,
     sitemapFresh,
     ttfbMs: htmlRes.elapsedMs,
     httpStatus: htmlRes.status,
   });
 
-  auditCache.set(cacheKey, { result, expiresAt: Date.now() + CACHE_TTL_MS });
+  auditCache.set(cacheKey, result);
 
   return NextResponse.json({ ...result, cached: false }, { status: 200 });
 }

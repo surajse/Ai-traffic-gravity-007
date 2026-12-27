@@ -60,8 +60,10 @@ export async function POST(req: NextRequest) {
       actorType: isReferral ? 'human_referral' : 'crawler',
       engine: isReferral ? refInfo.engine : uaInfo.engine,
       botName: isReferral ? refInfo.label : uaInfo.botName,
-      botVerified: Boolean(uaInfo.bot || refInfo.isAiReferral),
-      verificationMethod: isReferral ? 'HTTP Referrer' : uaInfo.bot?.verificationMethod ?? 'UA-only',
+      botVerified: false,
+      verificationMethod: isReferral
+        ? 'HTTP Referrer (unverified)'
+        : uaInfo.bot?.verificationMethod ?? 'UA-only',
       path: item.path,
       statusCode: item.statusCode,
       statusClass: toStatusClass(item.statusCode),
@@ -79,6 +81,11 @@ export async function POST(req: NextRequest) {
       d1RowsWritten: rollups.length,
       rollups,
     },
-    { status: 202 }
+    {
+      status: 202,
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    }
   );
 }
