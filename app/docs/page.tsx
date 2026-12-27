@@ -1,0 +1,138 @@
+'use client';
+
+import { useState } from 'react';
+import { Check, Copy } from 'lucide-react';
+import { MarketingNav } from '@/components/marketing-nav';
+
+const DOC_SECTIONS = [
+  {
+    id: 'quickstart',
+    title: 'Quickstart & Edge Architecture',
+    markdown: `# AI Traffic Gravity — Quickstart
+
+AI Traffic Gravity separates traffic telemetry from customer rendering latency so websites never slow down or break.
+
+## Architecture Split
+- Marketing & Docs (aitrafficgravity.com): Static/SSR behind Cloudflare CDN.
+- Edge Worker (edge.aitrafficgravity.com): Cloudflare Workers + KV + D1 hourly rollups + R2 raw NDJSON logs.
+- Control Plane (app.aitrafficgravity.com): Next.js App Router + Supabase Postgres with Row-Level Security (RLS).
+- Billing (Dodo Payments MoR): Verified Standard Webhooks on raw request bytes with webhook-id idempotency.
+
+## Hourly D1 Rollup Schema
+\`\`\`sql
+CREATE TABLE hourly_ai_traffic (
+  domain_id TEXT NOT NULL,
+  hour_bucket TEXT NOT NULL,
+  actor_type TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  bot_verified INTEGER NOT NULL DEFAULT 0,
+  path TEXT NOT NULL,
+  status_class TEXT NOT NULL,
+  hit_count INTEGER NOT NULL DEFAULT 0,
+  total_latency_ms INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (domain_id, hour_bucket, actor_type, engine, bot_verified, path, status_class)
+);
+\`\`\``,
+  },
+  {
+    id: 'api',
+    title: 'REST API Reference',
+    markdown: `# REST API Reference
+
+## POST /api/audit
+Runs the deterministic 10-point Gravity Score check with strict DNS SSRF protection and 15-minute result caching.
+
+Request:
+\`\`\`json
+{ "url": "https://example.com" }
+\`\`\`
+
+## POST /api/ingest
+Accepts up to 100 crawler or AI-referral events per batch. Requires X-Gravity-Key header prefixed with atg_live_.
+Compacts events into hourly D1-compatible rollup keys and returns 202 Accepted.
+
+## POST /api/generate-fixes
+Calls gemini-helium server-side via the Interactions API (store: false) to draft structured llms.txt, robots.txt, and JSON-LD artifacts.
+
+## POST /api/webhooks/dodo
+Verifies Standard Webhooks HMAC-SHA256 signatures on raw request body bytes using DODO_PAYMENTS_WEBHOOK_KEY.
+Preserves paid access during subscription.past_due grace periods and ignores duplicate webhook-id deliveries.`,
+  },
+  {
+    id: 'security',
+    title: 'Security, Privacy & SSRF Guardrails',
+    markdown: `# Security & Zero-PII Guarantees
+
+- Zero cookies and zero raw visitor IP addresses stored in crawler telemetry.
+- Strict SSRF guard in /api/audit blocks 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, ::1, and fc00::/7 after DNS resolution.
+- API keys use the atg_live_ prefix and are intended to be stored only as SHA-256 hashes server-side.
+- Client SDK runs strictly asynchronously (waitUntil / after()) with fail-open guarantees.`,
+  },
+];
+
+export default function DocsPage() {
+  const [activeId, setActiveId] = useState(DOC_SECTIONS[0].id);
+  const [copied, setCopied] = useState(false);
+
+  const active = DOC_SECTIONS.find((s) => s.id === activeId) ?? DOC_SECTIONS[0];
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(active.markdown);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFB] text-[#0F172A]">
+      <MarketingNav />
+
+      <main className="mx-auto grid max-w-[1200px] grid-cols-1 gap-8 px-6 py-14 lg:grid-cols-4">
+        <aside className="space-y-1 lg:col-span-1">
+          <p className="px-3 pb-2 text-xs font-medium text-[#64748B]">Documentation</p>
+          {DOC_SECTIONS.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => setActiveId(section.id)}
+              className={`block w-full rounded-[6px] px-3 py-2 text-left text-sm font-medium transition-colors ${
+                activeId === section.id
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'text-[#475569] hover:bg-[#F4F5F7] hover:text-[#0F172A]'
+              }`}
+            >
+              {section.title}
+            </button>
+          ))}
+        </aside>
+
+        <article className="rounded-[12px] border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
+              {active.title}
+            </h1>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[6px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#FAFAFB]"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-[#059669]" strokeWidth={1.5} />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={1.5} />
+              )}
+              <span>{copied ? 'Copied Markdown' : 'Copy Markdown for AI'}</span>
+            </button>
+          </div>
+
+          <pre className="mt-6 whitespace-pre-wrap break-words rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-5 font-mono text-[12.5px] leading-relaxed text-[#1E293B]">
+            <code>{active.markdown}</code>
+          </pre>
+        </article>
+      </main>
+    </div>
+  );
+}

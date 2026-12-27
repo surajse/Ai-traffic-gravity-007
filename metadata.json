@@ -1,0 +1,6 @@
+{
+  "name": "AI Traffic Gravity",
+  "description": "Open-source AI traffic control plane for tracking AI crawlers, running deterministic GEO audits, and routing bots with HTTP 402 policies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
