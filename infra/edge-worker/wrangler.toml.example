@@ -1,0 +1,33 @@
+# AI Traffic Gravity — Cloudflare Edge Worker configuration template
+# Copy to wrangler.toml after creating D1, KV, and R2 resources in Cloudflare.
+# Do NOT commit real resource IDs or secrets.
+
+name = "ai-traffic-gravity-edge"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Workers KV: stores SHA-256 keyhash:<hex> -> domain_id, 60s telemetry cache, 15m audit cache
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Cloudflare D1: stores indexed hourly rollups (hourly_ai_traffic)
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-traffic-gravity-rollups"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../d1"
+
+# Cloudflare R2 ($0 egress): raw NDJSON crawl batches, Markdown mirrors, cached SVG badges
+[[r2_buckets]]
+binding = "R2_LOGS"
+bucket_name = "ai-traffic-gravity-logs"
+
+# Daily retention & compaction cron (compacts hourly rollups older than 30 days)
+# [triggers]
+# crons = ["15 2 * * *"]
+
+[vars]
+ENVIRONMENT = "production"
+MAX_INGEST_BATCH_SIZE = "100"
