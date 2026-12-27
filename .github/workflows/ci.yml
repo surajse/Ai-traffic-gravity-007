@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint, Build & Unit Tests
+    name: Typecheck, Lint, Hygiene, Tests & Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -32,11 +32,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
       - name: Run ESLint (0 warnings)
         run: npm run lint -- --max-warnings 0
 
-      - name: Run deterministic, RLS, idempotency & Edge SDK tests
-        run: npx --yes tsx --test lib/*.test.ts packages/edge-sdk/*.test.ts
+      - name: Static hygiene check (zero suppressions or any casts)
+        run: |
+          if grep -rnIE '@ts-ignore|@ts-expect-error|eslint-disable|:\s*any\b|\bas\s+any\b' app components lib packages infra supabase --exclude-dir=node_modules --exclude-dir=.next; then
+            echo "Static hygiene violation found above."
+            exit 1
+          fi
+          echo "HYGIENE_CLEAN"
+
+      - name: Run deterministic, RLS, idempotency, Edge SDK, MCP, CLI & packaging tests
+        run: npm test
+
+      - name: Subprocess smoke checks (CLI bin & MCP stdio transport)
+        run: |
+          set -euo pipefail
+          npx --yes tsx packages/cli/index.ts --help > /dev/null
+          if npx --yes tsx packages/cli/index.ts audit http://127.0.0.1 > /dev/null 2>&1; then
+            echo "Expected CLI audit SSRF block to exit non-zero."
+            exit 1
+          fi
+          MCP_OUT="$(printf '\n{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{bad\n' | npx --yes tsx packages/mcp-server/stdio.ts)"
+          echo "$MCP_OUT" | grep -q '"ai-traffic-gravity-mcp"'
+          echo "$MCP_OUT" | grep -q '"code":-32700'
 
       - name: Build production Next.js bundle
         run: npm run build

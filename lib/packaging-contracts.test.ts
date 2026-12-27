@@ -145,3 +145,26 @@ test('mcp-server exposes ./stdio bin and infra/edge-worker declares private AGPL
   assert.equal(fileExists('infra/edge-worker/worker.ts'), true);
 });
 
+test('CI workflow and root package.json enforce full verification parity', () => {
+  const rootManifest = JSON.parse(readText('package.json')) as {
+    scripts?: Record<string, string>;
+  };
+  const scripts = rootManifest.scripts ?? {};
+  assert.equal(scripts.typecheck, 'tsc --noEmit');
+  assert.equal(typeof scripts.test, 'string');
+  assert.match(scripts.test, /lib\/\*\.test\.ts/);
+  assert.match(scripts.test, /packages\/edge-sdk\/\*\.test\.ts/);
+  assert.match(scripts.test, /packages\/mcp-server\/\*\.test\.ts/);
+  assert.match(scripts.test, /packages\/cli\/\*\.test\.ts/);
+
+  assert.equal(fileExists('.github/workflows/ci.yml'), true);
+  const ci = readText('.github/workflows/ci.yml');
+  assert.match(ci, /npm run typecheck/);
+  assert.match(ci, /--max-warnings 0/);
+  assert.match(ci, /npm test/);
+  assert.match(ci, /packages\/cli\/index\.ts/);
+  assert.match(ci, /packages\/mcp-server\/stdio\.ts/);
+  assert.match(ci, /npm run build/);
+});
+
+
