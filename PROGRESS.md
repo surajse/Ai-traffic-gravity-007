@@ -19,6 +19,7 @@
 - [x] Persistence contracts & cross-tenant RLS/idempotency/worker unit tests (`lib/persistence-contracts.ts`, `lib/persistence-contracts.test.ts`)
 - [x] Fail-open MIT Edge SDK & zero-cookie AI referral beacon (`packages/edge-sdk/LICENSE`, `packages/edge-sdk/index.ts`, `packages/edge-sdk/edge-sdk.test.ts`)
 - [x] GitOps CI & daily encrypted Postgres backup workflows (`.github/workflows/ci.yml`, `.github/workflows/backup-postgres.yml`)
+- [x] Full GEO/SEO dogfooding: `/llms-full.txt`, programmatic `/bots/[slug]` pages with `TechArticle` JSON-LD, `/docs.md` mirror, sitemap & tests (`lib/geo-dogfood.ts`, `lib/geo-dogfood.test.ts`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Configure live `DODO_PAYMENTS_WEBHOOK_KEY` and execute $1 live test charge (blocked: secret not set)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)

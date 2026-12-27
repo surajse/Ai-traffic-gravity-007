@@ -1,0 +1,170 @@
+import { AI_BOT_REGISTRY, buildRobotsSnippet } from './bot-registry';
+
+export function getSiteBaseUrl(): string {
+  const raw = process.env.APP_URL;
+  if (raw && (raw.startsWith('https://') || raw.startsWith('http://'))) {
+    return raw.replace(/\/+$/, '');
+  }
+  return 'https://aitrafficgravity.com';
+}
+
+export function buildSafeJsonLdScript(data: Record<string, unknown>): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+export function buildSitemapRoutes(): string[] {
+  const staticRoutes = [
+    '',
+    '/bots',
+    '/docs',
+    '/llms.txt',
+    '/llms-full.txt',
+    '/docs.md',
+    '/dashboard',
+    '/traffic',
+    '/audit',
+    '/policies',
+    '/settings',
+  ];
+  const botRoutes = AI_BOT_REGISTRY.map((bot) => `/bots/${bot.slug}`);
+  return [...staticRoutes, ...botRoutes];
+}
+
+export function buildLlmsFullTxt(baseUrl = getSiteBaseUrl()): string {
+  const botSections = AI_BOT_REGISTRY.map((bot) => {
+    const allowSnippet = buildRobotsSnippet(bot, true).replace(/\n/g, ' | ');
+    return [
+      `### ${bot.name} (${bot.operator})`,
+      `- Detail page: ${baseUrl}/bots/${bot.slug}`,
+      `- Engine: ${bot.engine} | Purpose: ${bot.purpose}`,
+      `- Verification: ${bot.verificationMethod}`,
+      `- Sample User-Agent: \`${bot.sampleUserAgent}\``,
+      `- Default policy: visibility=${bot.defaultAction.visibility}, protect_training=${bot.defaultAction.protect_training}, monetize_402=${bot.defaultAction.monetize_402}`,
+      `- robots.txt (allow): \`${allowSnippet}\``,
+      `- Vendor docs: ${bot.officialDocsUrl}`,
+      `- Summary: ${bot.description}`,
+    ].join('\n');
+  }).join('\n\n');
+
+  return [
+    '# AI Traffic Gravity — Full LLM & Agent Reference',
+    '',
+    '> Open-source, white-minimalist AI Traffic Control Plane: verified AI crawler telemetry, deterministic 0–100 GEO auditing, edge policy routing (including HTTP 402), and cookie-less AI referral attribution.',
+    '',
+    `- Canonical site: ${baseUrl}/`,
+    `- Concise index: ${baseUrl}/llms.txt`,
+    `- Markdown docs mirror: ${baseUrl}/docs.md`,
+    `- Bot directory: ${baseUrl}/bots`,
+    '',
+    '## Architecture & Licensing',
+    '- Client SDK, CLI, GEO Auditor, MCP Server: MIT License',
+    '- Control Plane & Edge Ingestion Worker: AGPL-3.0 + Commercial License',
+    '- Storage design: hourly D1 rollups protect the 100k writes/day free cap; raw NDJSON batches archive to Cloudflare R2 ($0 egress); multi-tenant metadata uses Supabase Postgres RLS.',
+    '- Semantic AI tasks (`llms.txt` drafts, JSON-LD enrichment): `gemini-helium` strictly server-side. The 0–100 Gravity Score is always 100% deterministic.',
+    '',
+    '## Deterministic 10-Point Gravity Score (0–100)',
+    '- `robots.txt` AI crawler access (15 pts): checks reachability and whether key search/citation bots are blocked.',
+    '- `llms.txt` discovery index (15 pts): requires a real Markdown heading and substantive overview at `/llms.txt`.',
+    '- Server-rendered readable HTML (14 pts): measures visible body word count without executing JS.',
+    '- JSON-LD entity schema (12 pts): parses structured `application/ld+json` blocks.',
+    '- Semantic headings & structure (10 pts): verifies `<h1>` and descriptive document outline.',
+    '- OpenGraph & canonical metadata (10 pts): checks `<link rel="canonical">` and meta tags.',
+    '- TTFB & payload budget (8 pts): scores server response speed and HTML weight.',
+    '- Internal link crawlability (6 pts): checks meaningful anchor navigation.',
+    '- Prompt-injection hygiene (6 pts): flags adversarial instruction-override phrases.',
+    '- Security & crawl headers (4 pts): verifies clean HTTPS and cache/content headers.',
+    '',
+    '## Quickstart: Fail-Open MIT Edge SDK',
+    '```ts',
+    "import { createGravityEdgeTracker, resolveBotAction } from '@/packages/edge-sdk';",
+    '',
+    'const tracker = createGravityEdgeTracker({',
+    `  ingestUrl: '${baseUrl}/api/ingest',`,
+    '  apiKey: process.env.GRAVITY_INGEST_KEY ?? "",',
+    '  timeoutMs: 1200,',
+    '  batchSize: 100,',
+    '});',
+    '```',
+    '',
+    '## Server API Contracts',
+    `- \`POST ${baseUrl}/api/audit\`: SSRF-guarded deterministic 10-point GEO audit (15m cache, blocks loopback/RFC1918/link-local/IPv6 ULA).`,
+    `- \`POST ${baseUrl}/api/generate-fixes\`: Server-side \`gemini-helium\` enrichment for \`llms.txt\` and JSON-LD drafts.`,
+    `- \`POST ${baseUrl}/api/ingest\`: Batched ingestion (max 100 events) compacted into hourly D1 rollups; accepts \`X-Gravity-Key: atg_live_...\`.`,
+    `- \`POST ${baseUrl}/api/webhooks/dodo\`: Raw-body Standard Webhooks HMAC verification with \`webhook-id\` idempotency.`,
+    `- \`GET ${baseUrl}/api/badge/{domain}\`: Cached XML-escaped SVG Gravity Score badge.`,
+    '',
+    `## Verified AI Bot Registry (${AI_BOT_REGISTRY.length} Crawlers)`,
+    '',
+    botSections,
+    '',
+  ].join('\n');
+}
+
+export function buildDocsMarkdown(baseUrl = getSiteBaseUrl()): string {
+  return [
+    '# AI Traffic Gravity Documentation',
+    '',
+    'AI Traffic Gravity is an open-source AI Traffic Control Plane for tracking verified AI crawlers, running deterministic GEO audits, routing bots with HTTP 402 policies, and attributing cookie-less AI referrals.',
+    '',
+    `- Interactive docs: ${baseUrl}/docs`,
+    `- Full LLM index: ${baseUrl}/llms-full.txt`,
+    `- Bot directory: ${baseUrl}/bots`,
+    '',
+    '## 1. Fail-Open Edge SDK Integration',
+    '',
+    'The MIT-licensed SDK (`packages/edge-sdk`) sets zero cookies, strips raw IP headers and query tokens, enforces a `<= 1500ms` timeout abort, batches up to 100 events, and executes strictly asynchronously via `ctx.waitUntil()`.',
+    '',
+    '```ts',
+    "import { createGravityEdgeTracker, resolveBotAction } from './packages/edge-sdk';",
+    '',
+    'const tracker = createGravityEdgeTracker({',
+    "  ingestUrl: 'https://edge.aitrafficgravity.com/v1/ingest',",
+    '  apiKey: env.GRAVITY_INGEST_KEY,',
+    '  timeoutMs: 1200,',
+    '  batchSize: 100,',
+    '});',
+    '',
+    'export default {',
+    '  async fetch(request: Request, env: Env, ctx: ExecutionContext) {',
+    '    const started = Date.now();',
+    '    const action = resolveBotAction(request.headers.get("user-agent") ?? "", domainPolicy);',
+    '    const response = action === "charge_402"',
+    '      ? new Response("Payment Required", { status: 402 })',
+    '      : await fetch(request);',
+    '    tracker.trackRequest(request, response.status, Date.now() - started, ctx);',
+    '    return response;',
+    '  },',
+    '};',
+    '```',
+    '',
+    '## 2. Cookie-less AI Referral Beacon',
+    '',
+    'Use `buildReferralBeaconScript({ endpointUrl, siteId })` to emit a minimal `navigator.sendBeacon` snippet that fires only when `document.referrer` matches a known AI engine (`chatgpt.com`, `chat.openai.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`). It never touches `document.cookie`, `localStorage`, or `sessionStorage`.',
+    '',
+    '## 3. Hourly Rollup Ingestion & Free-Tier Quota Protection',
+    '',
+    '- Endpoint: `POST /v1/ingest` (Worker) or `POST /api/ingest` (Next.js)',
+    '- Auth header: `X-Gravity-Key: atg_live_...` (SHA-256 hash stored in Workers KV & Postgres)',
+    '- Batch cap: 1 to 100 events per request; returns `202 Accepted`',
+    '- Storage: events compact into `hourly_ai_traffic` keyed by `(domain_id, hour_bucket, actor_type, engine, bot_verified, path, status_class)` via `ON CONFLICT DO UPDATE`',
+    '- Archival: raw NDJSON event batches write asynchronously to Cloudflare R2 (`$0` egress)',
+    '',
+    '## 4. Deterministic Gravity Auditor',
+    '',
+    'The 0–100 Gravity Score is computed purely from parsed HTTP headers, `robots.txt`, `/llms.txt`, SSR HTML structure, and JSON-LD blocks—never guessed by an LLM. Outbound fetches resolve DNS and block loopback, RFC1918 private networks, link-local metadata endpoints, and IPv6 ULA ranges.',
+    '',
+    'Server-side `gemini-helium` calls are reserved exclusively for semantic fix drafting (`POST /api/generate-fixes`).',
+    '',
+    '## 5. Multi-Tenant Security & Billing Verification',
+    '',
+    '- Supabase Postgres enforces Row-Level Security (RLS) on `organizations`, `org_members`, `domains`, `gravity_audits`, and `billing_webhook_events`.',
+    '- Billing attaches strictly to `organizations.id` via Dodo Payments.',
+    '- Incoming `/api/webhooks/dodo` requests verify Standard Webhooks HMAC signatures on the raw unparsed request body and deduplicate retries via `billing_webhook_events.webhook_id`.',
+    '- Paid entitlements stay active during `subscription.past_due` until `past_due_ends_at`; downgrades happen on `on_hold`, `paused`, or `cancelled`.',
+    '',
+    '## 6. Crawl Policy Reference',
+    '',
+    `Browse all ${AI_BOT_REGISTRY.length} verified AI crawler profiles at ${baseUrl}/bots.`,
+    '',
+  ].join('\n');
+}

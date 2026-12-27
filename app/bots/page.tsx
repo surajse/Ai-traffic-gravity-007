@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, Search } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Check, Copy, ExternalLink, Search } from 'lucide-react';
 import { MarketingNav } from '@/components/marketing-nav';
 import { AI_BOT_REGISTRY, buildRobotsSnippet } from '@/lib/bot-registry';
 import type { BotPurpose } from '@/lib/types';
@@ -110,7 +111,14 @@ export default function BotsDirectoryPage() {
                 >
                   <div>
                     <div className="flex items-baseline justify-between gap-3">
-                      <h2 className="font-mono text-sm font-semibold text-[#0F172A]">{bot.name}</h2>
+                      <h2 className="font-mono text-sm font-semibold text-[#0F172A]">
+                        <Link
+                          href={`/bots/${bot.slug}`}
+                          className="transition-colors hover:text-[#2563EB]"
+                        >
+                          {bot.name}
+                        </Link>
+                      </h2>
                       <span className="whitespace-nowrap text-xs text-[#64748B]">
                         {bot.operator} · {bot.purpose.replace('_', ' ')}
                       </span>
@@ -137,15 +145,24 @@ export default function BotsDirectoryPage() {
                       <span>{copiedId === bot.id ? 'Snippet Copied' : 'Copy robots.txt'}</span>
                     </button>
 
-                    <a
-                      href={bot.officialDocsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8]"
-                    >
-                      <span>Vendor docs</span>
-                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                    </a>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        href={`/bots/${bot.slug}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#0F172A] hover:text-[#2563EB]"
+                      >
+                        <span>Details</span>
+                        <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+                      </Link>
+                      <a
+                        href={bot.officialDocsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8]"
+                      >
+                        <span>Vendor docs</span>
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                      </a>
+                    </div>
                   </div>
                 </article>
               );

@@ -1,15 +1,14 @@
 import type { MetadataRoute } from 'next';
+import { buildSitemapRoutes, getSiteBaseUrl } from '@/lib/geo-dogfood';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.APP_URL?.startsWith('http')
-    ? process.env.APP_URL
-    : 'https://aitrafficgravity.com';
+  const baseUrl = getSiteBaseUrl();
+  const routes = buildSitemapRoutes();
 
-  const routes = ['', '/bots', '/docs', '/dashboard', '/traffic', '/audit', '/policies', '/settings'];
   return routes.map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date('2026-12-27T00:00:00Z'),
-    changeFrequency: route === '' ? 'weekly' : 'monthly',
-    priority: route === '' ? 1 : 0.7,
+    changeFrequency: route === '' ? 'weekly' : route.startsWith('/bots/') ? 'monthly' : 'weekly',
+    priority: route === '' ? 1 : route === '/bots' || route === '/docs' ? 0.9 : route.startsWith('/bots/') ? 0.8 : 0.7,
   }));
 }
