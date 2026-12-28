@@ -22,7 +22,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 57 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 58 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
 
 ---
 
@@ -33,10 +33,11 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 npx supabase login
 npx supabase link --project-ref <your-project-ref>
 ```
-2. Apply the multi-tenant schema with mandatory Row-Level Security:
+2. Apply the multi-tenant schema and idempotent RLS hardening migrations in order:
 ```bash
 npx supabase db push
-# Or run supabase/migrations/0001_init_rls.sql directly in the Supabase SQL Editor.
+# Or run supabase/migrations/0001_init_rls.sql followed by
+# supabase/migrations/0002_harden_rls.sql directly in the Supabase SQL Editor.
 ```
 3. Verify RLS is enabled on all 5 tables (`organizations`, `org_members`, `domains`, `gravity_audits`, `billing_webhook_events`):
 ```sql

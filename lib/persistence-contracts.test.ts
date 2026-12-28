@@ -342,3 +342,51 @@ test('Cloudflare edge worker handles /health, auth checks, batch cap, R2 archiva
   assert.equal(d1Bound[0][7], 2); // hit_count = 2
   assert.equal(d1Bound[0][8], 300); // total_latency_ms = 300
 });
+
+test('0002_harden_rls.sql prevents org_members recursion and protects all 7 billing columns', () => {
+  const hardenSql = fs.readFileSync(
+    path.join(process.cwd(), 'supabase/migrations/0002_harden_rls.sql'),
+    'utf8'
+  );
+
+  // 1. Non-recursive SECURITY DEFINER helper with fixed search_path
+  assert.match(hardenSql, /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.is_org_admin\(target_org_id\s+UUID\)/i);
+  assert.match(hardenSql, /SECURITY\s+DEFINER/i);
+  assert.match(hardenSql, /SET\s+search_path\s*=\s*public/i);
+  assert.match(hardenSql, /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.is_org_admin\(UUID\)\s+FROM\s+PUBLIC/i);
+
+  // 2. Replaces org_owner_manage_org_members without self-referencing org_members inside the policy
+  assert.match(hardenSql, /DROP\s+POLICY\s+IF\s+EXISTS\s+"org_owner_manage_org_members"\s+ON\s+public\.org_members/i);
+  const policyMatch = hardenSql.match(
+    /CREATE\s+POLICY\s+"org_owner_manage_org_members"[\s\S]*?;/i
+  );
+  assert.ok(policyMatch, 'Expected recreated org_owner_manage_org_members policy');
+  assert.equal(policyMatch[0].includes('public.is_org_admin(org_members.org_id)'), true);
+  assert.equal(/SELECT[\s\S]*FROM\s+public\.org_members/i.test(policyMatch[0]), false);
+
+  // 3. Protects all 7 server-managed billing columns via BEFORE UPDATE trigger
+  const billingColumns = [
+    'plan',
+    'dodo_customer_id',
+    'dodo_subscription_id',
+    'subscription_status',
+    'current_period_end',
+    'past_due_ends_at',
+    'flagged_for_review',
+  ];
+  for (const col of billingColumns) {
+    assert.equal(
+      hardenSql.includes(`NEW.${col} IS DISTINCT FROM OLD.${col}`),
+      true,
+      `Expected billing trigger guard for column "${col}"`
+    );
+  }
+  assert.match(hardenSql, /current_user\s+IN\s*\(\s*'service_role',\s*'postgres'/i);
+  assert.match(hardenSql, /DROP\s+TRIGGER\s+IF\s+EXISTS\s+trg_protect_organization_billing_columns\s+ON\s+public\.organizations/i);
+  assert.match(hardenSql, /BEFORE\s+UPDATE\s+ON\s+public\.organizations/i);
+
+  // 4. Never grants anon/authenticated access to billing_webhook_events
+  assert.equal(/GRANT\s+[^;]*ON\s+public\.billing_webhook_events\s+TO\s+[^;]*(anon|authenticated)/i.test(hardenSql), false);
+  assert.match(hardenSql, /REVOKE\s+ALL\s+ON\s+public\.billing_webhook_events\s+FROM\s+anon,\s*authenticated/i);
+});
+

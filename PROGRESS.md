@@ -43,6 +43,7 @@
 - [x] Milestone 20 console route metadata (`app/{dashboard,traffic,audit,policies,settings}/layout.tsx`, `lib/geo-dogfood.test.ts`, `DEPLOY.md` synced to `57` tests — `noindex, nofollow`, distinct titles, and route-specific canonicals)
 - [x] Milestone 21 live post-sync verification on `https://aitrafficgravity.com` (`PASS` — `/policies` `390x844` `overflow: false` (`390/390`), 0 console/page/network errors, all 5 console routes emit `noindex, nofollow` + distinct titles + route-specific canonicals, `/` canonical intact with no `noindex`, live CLI audit **`100/100`** Grade `A` at `161ms` TTFB)
 - [x] Milestone 22 live Supabase Postgres RLS migration & verification (`PASS` — `0001_init_rls.sql` applied; live SQL Editor confirmed `rowsecurity = true` on all 5 tables (`billing_webhook_events`, `domains`, `gravity_audits`, `org_members`, `organizations`) and `0` `anon`/`authenticated` policies on `billing_webhook_events`; `57/57` tests pass)
+- [x] Milestone 24 Supabase RLS hardening (`supabase/migrations/0002_harden_rls.sql`, `lib/persistence-contracts.test.ts`, `DEPLOY.md` synced to `58` tests — non-recursive `public.is_org_admin(UUID)` `SECURITY DEFINER` helper + `BEFORE UPDATE` trigger protecting all 7 billing columns on `public.organizations`; apply `0002_harden_rls.sql` in live Supabase SQL Editor)
 - [!] Apply migrations to live Cloudflare D1/R2/KV & deploy Edge Worker (blocked: live Cloudflare credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
@@ -50,6 +51,6 @@
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Live Vercel (`100/100`) and live Supabase RLS (5/5 `rowsecurity = true`) are both `PASS` — next, provision Cloudflare D1/KV/R2 and deploy `infra/edge-worker/worker.ts` (Milestone 23, `DEPLOY.md` Step 3), then set `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel for the `$1` webhook replay test.
+Paste and run `supabase/migrations/0002_harden_rls.sql` in the live Supabase SQL Editor, then proceed to Cloudflare D1/KV/R2 + `infra/edge-worker/worker.ts` (Milestone 23, `DEPLOY.md` Step 3) and `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel.
 
 
