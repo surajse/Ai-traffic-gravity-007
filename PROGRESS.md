@@ -33,6 +33,7 @@
 - [x] Milestone 15 final local API hardening (`normalizeAuditUrl` guard in `generate-fixes`, `Cache-Control: no-store` on all 4 mutating API routes, `DEPLOY.md` synced to 49 tests) — local engineering launch-ready pending external rollout
 - [x] Local E2E Browser QA (`/`, `/dashboard`, `/traffic` interactive flows at `1440x900` & `390x844`; fixed `30d` mobile Y-axis `10000` clipping in `app/dashboard/page.tsx`)
 - [x] Hardened dynamic SVG badge renderer (`lib/badge-svg.ts`, `lib/badge-svg.test.ts`, `app/api/badge/[domain]/route.ts` with CSP sandbox & dynamic pill spacing; `55/55` tests) & public `/bots` directory QA
+- [x] Local E2E Browser QA (`/audit`, `/policies`, `/settings`, `/docs`, `Cmd+K` palette & mobile nav drawer at `1440x900` & `390x844`; fixed raw `Past_due` status formatting in `app/settings/page.tsx`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)

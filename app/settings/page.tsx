@@ -254,7 +254,7 @@ app.use(gravityExpress({
           </div>
           <div className="text-right">
             <p className="font-mono text-sm font-semibold capitalize text-[#0F172A]">
-              {billing.plan} · {billing.status}
+              {billing.plan} · {billing.status.replaceAll('_', ' ')}
             </p>
             <p className="text-[11px] text-[#64748B]">
               {billing.processedWebhookIds.length} state transitions logged
