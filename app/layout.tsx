@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   description:
     'Audit AI crawler access in seconds, track verified GPTBot, ClaudeBot, and PerplexityBot traffic, and route automated scrapers with HTTP 402 policies.',
   metadataBase: new URL(SITE_URL.startsWith('http') ? SITE_URL : 'https://aitrafficgravity.com'),
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
     title: 'AI Traffic Gravity — Open-Source AI Traffic Control Plane',
     description:

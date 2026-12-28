@@ -37,6 +37,7 @@
 - [x] GitHub Actions CI lockfile parity (`bun.lock` + `oven-sh/setup-bun@v2` + Node `20`), `engines.node >=20.0.0`, and non-GCP hosting docs (`.github/workflows/ci.yml`, `package.json`, `.env.example`, `DEPLOY.md`, `lib/packaging-contracts.test.ts`)
 - [x] Fixed Vercel build failure (`next/font/google` `loader.js:122` `TypeError` on Next.js `15.5.31`) by loading Plus Jakarta Sans & JetBrains Mono via `app/globals.css` (`app/layout.tsx`, `app/globals.css`)
 - [x] Live Vercel control plane deployed & verified (`https://ai-traffic-gravity-007.vercel.app` — 10/10 routes `200`, security headers, SVG CSP sandbox `width="471"`, SSRF `400`, fail-closed webhook `503`, CLI audit `92/100` Grade `A`)
+- [x] Milestone 17 canonical URLs (`app/layout.tsx`, `app/bots/layout.tsx`, `app/docs/layout.tsx`, `lib/geo-dogfood.test.ts`; `56/56` tests — lifts homepage score to `100/100` once synced to Vercel)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
@@ -44,6 +45,6 @@
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Live Vercel control plane is up (`92/100` Grade `A`; add `alternates: { canonical: '/' }` in `app/layout.tsx` to hit `100/100`). Next: run `supabase/migrations/0001_init_rls.sql` in Supabase, deploy `infra/edge-worker/worker.ts` on Cloudflare, and set `APP_URL` + `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel.
+Sync Milestone 17 canonical tags to GitHub so Vercel hits `100/100`, verify `https://aitrafficgravity.com/` once DNS propagates, then run `supabase/migrations/0001_init_rls.sql` in Supabase and deploy `infra/edge-worker/worker.ts` on Cloudflare.
 
 

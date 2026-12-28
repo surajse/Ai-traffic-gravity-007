@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { AI_BOT_REGISTRY } from './bot-registry';
 import {
@@ -65,4 +67,20 @@ test('buildSafeJsonLdScript escapes closing script tags against HTML injection',
   assert.equal(jsonLd.includes('\\u003c/script>'), true);
   const parsed = JSON.parse(jsonLd) as { '@type': string };
   assert.equal(parsed['@type'], 'TechArticle');
+});
+
+test('public SEO routes declare exact canonical URL metadata', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+  const rootLayout = read('app/layout.tsx');
+  assert.match(rootLayout, /alternates:\s*\{\s*canonical:\s*'\/'/);
+
+  const botsLayout = read('app/bots/layout.tsx');
+  assert.match(botsLayout, /alternates:\s*\{\s*canonical:\s*'\/bots'/);
+
+  const docsLayout = read('app/docs/layout.tsx');
+  assert.match(docsLayout, /alternates:\s*\{\s*canonical:\s*'\/docs'/);
+
+  const botDetail = read('app/bots/[slug]/page.tsx');
+  assert.match(botDetail, /generateMetadata[\s\S]*alternates:\s*\{\s*canonical:\s*canonicalUrl\s*\}/);
 });
