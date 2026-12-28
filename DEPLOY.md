@@ -25,7 +25,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` (`npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 49 unit/RLS/SDK/MCP/CLI/packaging/cache tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`).
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` (`npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 55 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`).
 
 ---
 
