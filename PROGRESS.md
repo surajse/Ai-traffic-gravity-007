@@ -36,13 +36,14 @@
 - [x] Local E2E Browser QA (`/audit`, `/policies`, `/settings`, `/docs`, `Cmd+K` palette & mobile nav drawer at `1440x900` & `390x844`; fixed raw `Past_due` status formatting in `app/settings/page.tsx`)
 - [x] GitHub Actions CI lockfile parity (`bun.lock` + `oven-sh/setup-bun@v2` + Node `20`), `engines.node >=20.0.0`, and non-GCP hosting docs (`.github/workflows/ci.yml`, `package.json`, `.env.example`, `DEPLOY.md`, `lib/packaging-contracts.test.ts`)
 - [x] Fixed Vercel build failure (`next/font/google` `loader.js:122` `TypeError` on Next.js `15.5.31`) by loading Plus Jakarta Sans & JetBrains Mono via `app/globals.css` (`app/layout.tsx`, `app/globals.css`)
+- [x] Live Vercel control plane deployed & verified (`https://ai-traffic-gravity-007.vercel.app` — 10/10 routes `200`, security headers, SVG CSP sandbox `width="471"`, SSRF `400`, fail-closed webhook `503`, CLI audit `92/100` Grade `A`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
-- [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
-- [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)
-- [!] Publish MIT packages to npm & push repo to GitHub (blocked: git repo and npm registry auth not configured)
+- [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
+- [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
+- [!] Publish MIT packages to npm (blocked: npm registry auth not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Local engineering and E2E browser QA are complete (`55/55` tests). Follow `DEPLOY.md` step-by-step to push to GitHub, apply Supabase RLS and Cloudflare D1 migrations, deploy `infra/edge-worker/worker.ts`, and verify a $1 live Dodo Payments webhook.
+Live Vercel control plane is up (`92/100` Grade `A`; add `alternates: { canonical: '/' }` in `app/layout.tsx` to hit `100/100`). Next: run `supabase/migrations/0001_init_rls.sql` in Supabase, deploy `infra/edge-worker/worker.ts` on Cloudflare, and set `APP_URL` + `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel.
 
 
