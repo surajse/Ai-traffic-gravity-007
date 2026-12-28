@@ -84,3 +84,23 @@ test('public SEO routes declare exact canonical URL metadata', () => {
   const botDetail = read('app/bots/[slug]/page.tsx');
   assert.match(botDetail, /generateMetadata[\s\S]*alternates:\s*\{\s*canonical:\s*canonicalUrl\s*\}/);
 });
+
+test('private console routes declare noindex, nofollow, distinct titles, and exact canonicals', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+  const consoleRoutes: Array<{ file: string; canonical: string; title: string }> = [
+    { file: 'app/dashboard/layout.tsx', canonical: '/dashboard', title: 'Overview — AI Traffic Gravity' },
+    { file: 'app/traffic/layout.tsx', canonical: '/traffic', title: 'AI Traffic — AI Traffic Gravity' },
+    { file: 'app/audit/layout.tsx', canonical: '/audit', title: 'Gravity Audit — AI Traffic Gravity' },
+    { file: 'app/policies/layout.tsx', canonical: '/policies', title: 'Edge Policies — AI Traffic Gravity' },
+    { file: 'app/settings/layout.tsx', canonical: '/settings', title: 'Settings & Billing — AI Traffic Gravity' },
+  ];
+
+  for (const route of consoleRoutes) {
+    const src = read(route.file);
+    assert.equal(src.includes(`title: '${route.title}'`), true, `Expected exact title in ${route.file}`);
+    assert.equal(src.includes(`canonical: '${route.canonical}'`), true, `Expected exact canonical in ${route.file}`);
+    assert.match(src, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false,?\s*\}/, `Expected noindex/nofollow in ${route.file}`);
+  }
+});
+
