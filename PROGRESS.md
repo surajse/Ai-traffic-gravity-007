@@ -31,6 +31,7 @@
 - [x] Milestone 13 iframe-safe HTTP security headers (`next.config.ts`) & encrypted backup workflow hardening (`.github/workflows/backup-postgres.yml`)
 - [x] Milestone 14 bounded audit cache (`lib/bounded-cache.ts`, `app/api/audit/route.ts`) & truthful `botVerified: false` telemetry hardening (`app/api/ingest/route.ts`, `lib/bounded-cache.test.ts`)
 - [x] Milestone 15 final local API hardening (`normalizeAuditUrl` guard in `generate-fixes`, `Cache-Control: no-store` on all 4 mutating API routes, `DEPLOY.md` synced to 49 tests) — local engineering launch-ready pending external rollout
+- [x] Local E2E Browser QA (`/`, `/dashboard`, `/traffic` interactive flows at `1440x900` & `390x844`; fixed `30d` mobile Y-axis `10000` clipping in `app/dashboard/page.tsx`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)

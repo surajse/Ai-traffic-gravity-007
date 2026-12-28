@@ -281,11 +281,11 @@ export default function DashboardPage() {
 
             <div className="mt-6 h-[290px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+                <ComposedChart data={chartData} margin={{ top: 10, right: 4, left: 8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
                   <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#2563EB' }} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="left" width={54} tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="right" width={36} orientation="right" tick={{ fontSize: 11, fill: '#2563EB' }} axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#FFFFFF',
