@@ -6,15 +6,12 @@ This runbook lists the exact commands to take **AI Traffic Gravity (`aitrafficgr
 
 ---
 
-## 1. Initialize Git & Push to GitHub
+## 1. Sync to GitHub & Host the Control Plane (Vercel or Hostinger)
 
-```bash
-git init -b main
-git add .
-git commit -m "feat: verified AI Traffic Gravity v1 (Milestones 1-15)"
-git remote add origin https://github.com/<your-org>/aitrafficgravity.git
-git push -u origin main
-```
+Your repository is synced to GitHub via AI Studio (or push locally with `git push -u origin main`). No Google Cloud project is required.
+
+- **Vercel (zero-config, recommended):** Import the GitHub repo, keep framework preset **Next.js** (Node.js `>=20`), and set server-side env vars (`APP_URL`, `DODO_PAYMENTS_WEBHOOK_KEY`, optional `GEMINI_API_KEY`).
+- **Hostinger Business (Node.js Web App):** Connect the GitHub repo on Node.js `>=20`, build with `npm run build` (uses `output: 'standalone'`), and start with `npm run start`.
 
 ### Required GitHub Actions Secrets (`.github/workflows/backup-postgres.yml`)
 Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
@@ -25,7 +22,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` (`npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 55 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`).
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 55 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
 
 ---
 

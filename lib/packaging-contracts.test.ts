@@ -147,8 +147,10 @@ test('mcp-server exposes ./stdio bin and infra/edge-worker declares private AGPL
 
 test('CI workflow and root package.json enforce full verification parity', () => {
   const rootManifest = JSON.parse(readText('package.json')) as {
+    engines?: { node?: string };
     scripts?: Record<string, string>;
   };
+  assert.match(rootManifest.engines?.node ?? '', />=20/);
   const scripts = rootManifest.scripts ?? {};
   assert.equal(scripts.typecheck, 'tsc --noEmit');
   assert.equal(typeof scripts.test, 'string');
@@ -159,6 +161,17 @@ test('CI workflow and root package.json enforce full verification parity', () =>
 
   assert.equal(fileExists('.github/workflows/ci.yml'), true);
   const ci = readText('.github/workflows/ci.yml');
+  if (/bun install --frozen-lockfile/.test(ci)) {
+    assert.equal(fileExists('bun.lock'), true, 'CI uses bun --frozen-lockfile so bun.lock must exist');
+  } else if (/npm ci/.test(ci)) {
+    assert.equal(
+      fileExists('package-lock.json'),
+      true,
+      'CI uses npm ci so package-lock.json must exist'
+    );
+  } else {
+    assert.fail('CI workflow must use a frozen lockfile install command');
+  }
   assert.match(ci, /npm run typecheck/);
   assert.match(ci, /--max-warnings 0/);
   assert.match(ci, /npm test/);
