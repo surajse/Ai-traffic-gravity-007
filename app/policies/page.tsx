@@ -133,7 +133,7 @@ export default function PoliciesPage() {
               Overrides sync instantly to local state and export as Worker KV JSON.
             </p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[540px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[#E5E7EB] bg-[#FAFAFB] font-medium text-[#64748B]">
@@ -155,7 +155,7 @@ export default function PoliciesPage() {
                       <td className="px-4 py-2.5 capitalize text-[#64748B]">
                         {bot.purpose.replace('_', ' ')}
                       </td>
-                      <td className="px-6 py-2.5 text-right">
+                      <td className="relative px-6 py-2.5 text-right">
                         <label htmlFor={`policy-${bot.id}`} className="sr-only">
                           Action for {bot.name}
                         </label>

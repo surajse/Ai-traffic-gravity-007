@@ -39,6 +39,7 @@
 - [x] Live Vercel control plane deployed & verified (`https://ai-traffic-gravity-007.vercel.app` — 10/10 routes `200`, security headers, SVG CSP sandbox `width="471"`, SSRF `400`, fail-closed webhook `503`, CLI audit `92/100` Grade `A`)
 - [x] Milestone 17 canonical URLs (`app/layout.tsx`, `app/bots/layout.tsx`, `app/docs/layout.tsx`, `lib/geo-dogfood.test.ts`; `56/56` tests — lifts homepage score to `100/100` once synced to Vercel)
 - [x] Milestone 18 live `https://aitrafficgravity.com` verification (`PASS` — deterministic **`100/100`** Grade `A`, `143ms` TTFB, `499` SSR words, 10/10 checks passed incl. `canonical_tag: 8/8`, 14/14 routes `200`, security headers intact, SVG badge CSP sandbox `width="244"`, SSRF `400`, fail-closed webhook `503`, `DEPLOY.md` synced to `56` tests)
+- [x] Milestone 19 live browser QA on `https://aitrafficgravity.com` (`PASS` locally after fix — all 7 `Plus Jakarta Sans`/`JetBrains Mono` weights loaded, 0 app console/page/network errors, Hero scanner rendered `100 / 100` (`90 ms` TTFB), SSRF `main [role="alert"]`, `Cmd+K` open+Escape, mobile drawer open, `Free · Past Due` badge formatting, clean `/api/badge/example.com` SVG; fixed real 2px `/policies` mobile overflow `392px -> 390px` in `app/policies/page.tsx` by adding `relative` around `sr-only` labels; `56/56` tests)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
@@ -46,6 +47,6 @@
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-`https://aitrafficgravity.com` is live at `100/100` — next, apply `supabase/migrations/0001_init_rls.sql` in Supabase, deploy `infra/edge-worker/worker.ts` on Cloudflare (D1/KV/R2), and set `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel for the `$1` webhook replay test.
+Sync the 2-line `app/policies/page.tsx` mobile overflow fix to GitHub, then follow `DEPLOY.md` to provision Supabase (`supabase/migrations/0001_init_rls.sql`), Cloudflare D1/KV/R2 + `infra/edge-worker/worker.ts`, and `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel for the `$1` webhook replay test.
 
 
