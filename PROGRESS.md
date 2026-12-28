@@ -42,13 +42,14 @@
 - [x] Milestone 19 live browser QA on `https://aitrafficgravity.com` (`PASS` locally after fix — all 7 `Plus Jakarta Sans`/`JetBrains Mono` weights loaded, 0 app console/page/network errors, Hero scanner rendered `100 / 100` (`90 ms` TTFB), SSRF `main [role="alert"]`, `Cmd+K` open+Escape, mobile drawer open, `Free · Past Due` badge formatting, clean `/api/badge/example.com` SVG; fixed real 2px `/policies` mobile overflow `392px -> 390px` in `app/policies/page.tsx` by adding `relative` around `sr-only` labels; `56/56` tests)
 - [x] Milestone 20 console route metadata (`app/{dashboard,traffic,audit,policies,settings}/layout.tsx`, `lib/geo-dogfood.test.ts`, `DEPLOY.md` synced to `57` tests — `noindex, nofollow`, distinct titles, and route-specific canonicals)
 - [x] Milestone 21 live post-sync verification on `https://aitrafficgravity.com` (`PASS` — `/policies` `390x844` `overflow: false` (`390/390`), 0 console/page/network errors, all 5 console routes emit `noindex, nofollow` + distinct titles + route-specific canonicals, `/` canonical intact with no `noindex`, live CLI audit **`100/100`** Grade `A` at `161ms` TTFB)
-- [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
+- [x] Milestone 22 live Supabase Postgres RLS migration & verification (`PASS` — `0001_init_rls.sql` applied; live SQL Editor confirmed `rowsecurity = true` on all 5 tables (`billing_webhook_events`, `domains`, `gravity_audits`, `org_members`, `organizations`) and `0` `anon`/`authenticated` policies on `billing_webhook_events`; `57/57` tests pass)
+- [!] Apply migrations to live Cloudflare D1/R2/KV & deploy Edge Worker (blocked: live Cloudflare credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
 - [!] Publish MIT packages to npm (blocked: npm registry auth not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Codebase & live `https://aitrafficgravity.com` are 100% green (`100/100`, `0px` overflow, `57/57` tests) — follow `DEPLOY.md` for external rollout: Supabase (`supabase/migrations/0001_init_rls.sql`), Cloudflare D1/KV/R2 + `infra/edge-worker/worker.ts`, `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel (`$1` replay test), GitHub backup secrets, and npm publish.
+Live Vercel (`100/100`) and live Supabase RLS (5/5 `rowsecurity = true`) are both `PASS` — next, provision Cloudflare D1/KV/R2 and deploy `infra/edge-worker/worker.ts` (Milestone 23, `DEPLOY.md` Step 3), then set `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel for the `$1` webhook replay test.
 
 
