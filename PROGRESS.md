@@ -38,6 +38,7 @@
 - [x] Fixed Vercel build failure (`next/font/google` `loader.js:122` `TypeError` on Next.js `15.5.31`) by loading Plus Jakarta Sans & JetBrains Mono via `app/globals.css` (`app/layout.tsx`, `app/globals.css`)
 - [x] Live Vercel control plane deployed & verified (`https://ai-traffic-gravity-007.vercel.app` — 10/10 routes `200`, security headers, SVG CSP sandbox `width="471"`, SSRF `400`, fail-closed webhook `503`, CLI audit `92/100` Grade `A`)
 - [x] Milestone 17 canonical URLs (`app/layout.tsx`, `app/bots/layout.tsx`, `app/docs/layout.tsx`, `lib/geo-dogfood.test.ts`; `56/56` tests — lifts homepage score to `100/100` once synced to Vercel)
+- [x] Milestone 18 live `https://aitrafficgravity.com` verification (`PASS` — deterministic **`100/100`** Grade `A`, `143ms` TTFB, `499` SSR words, 10/10 checks passed incl. `canonical_tag: 8/8`, 14/14 routes `200`, security headers intact, SVG badge CSP sandbox `width="244"`, SSRF `400`, fail-closed webhook `503`, `DEPLOY.md` synced to `56` tests)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
@@ -45,6 +46,6 @@
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Sync Milestone 17 canonical tags to GitHub so Vercel hits `100/100`, verify `https://aitrafficgravity.com/` once DNS propagates, then run `supabase/migrations/0001_init_rls.sql` in Supabase and deploy `infra/edge-worker/worker.ts` on Cloudflare.
+`https://aitrafficgravity.com` is live at `100/100` — next, apply `supabase/migrations/0001_init_rls.sql` in Supabase, deploy `infra/edge-worker/worker.ts` on Cloudflare (D1/KV/R2), and set `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel for the `$1` webhook replay test.
 
 
