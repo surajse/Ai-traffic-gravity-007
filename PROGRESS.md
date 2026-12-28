@@ -35,6 +35,7 @@
 - [x] Hardened dynamic SVG badge renderer (`lib/badge-svg.ts`, `lib/badge-svg.test.ts`, `app/api/badge/[domain]/route.ts` with CSP sandbox & dynamic pill spacing; `55/55` tests) & public `/bots` directory QA
 - [x] Local E2E Browser QA (`/audit`, `/policies`, `/settings`, `/docs`, `Cmd+K` palette & mobile nav drawer at `1440x900` & `390x844`; fixed raw `Past_due` status formatting in `app/settings/page.tsx`)
 - [x] GitHub Actions CI lockfile parity (`bun.lock` + `oven-sh/setup-bun@v2` + Node `20`), `engines.node >=20.0.0`, and non-GCP hosting docs (`.github/workflows/ci.yml`, `package.json`, `.env.example`, `DEPLOY.md`, `lib/packaging-contracts.test.ts`)
+- [x] Fixed Vercel build failure (`next/font/google` `loader.js:122` `TypeError` on Next.js `15.5.31`) by loading Plus Jakarta Sans & JetBrains Mono via `app/globals.css` (`app/layout.tsx`, `app/globals.css`)
 - [!] Apply migrations to live Cloudflare D1/R2/KV + Supabase Postgres (blocked: live credentials not provisioned)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked from shell: `DODO_PAYMENTS_WEBHOOK_KEY` is server-injected, unset in shell; run via Dodo dashboard per `DEPLOY.md`)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub repo and secrets not configured)

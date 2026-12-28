@@ -1,21 +1,6 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { GravityProvider } from '@/lib/store';
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-plus-jakarta',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
 
 const SITE_URL = process.env.APP_URL || 'https://aitrafficgravity.com';
 
@@ -66,7 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en">
       <body className="bg-[#FAFAFB] text-[#0F172A] antialiased selection:bg-[#EFF6FF] selection:text-[#1D4ED8]" suppressHydrationWarning>
         <script
           type="application/ld+json"
