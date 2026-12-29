@@ -44,13 +44,13 @@
 - [x] Milestone 21 live post-sync verification on `https://aitrafficgravity.com` (`PASS` — `/policies` `390x844` `overflow: false` (`390/390`), 0 console/page/network errors, all 5 console routes emit `noindex, nofollow` + distinct titles + route-specific canonicals, `/` canonical intact with no `noindex`, live CLI audit **`100/100`** Grade `A` at `161ms` TTFB)
 - [x] Milestone 22 live Supabase Postgres RLS migration & verification (`PASS` — `0001_init_rls.sql` applied; live SQL Editor confirmed `rowsecurity = true` on all 5 tables (`billing_webhook_events`, `domains`, `gravity_audits`, `org_members`, `organizations`) and `0` `anon`/`authenticated` policies on `billing_webhook_events`; `57/57` tests pass)
 - [x] Milestone 24 Supabase RLS hardening (`PASS` live — `supabase/migrations/0002_harden_rls.sql` executed in live Supabase SQL Editor with `Success. No rows returned`; non-recursive `public.is_org_admin(UUID)` `SECURITY DEFINER` helper + `BEFORE UPDATE` trigger protecting all 7 billing columns on `public.organizations`; `58/58` tests passing)
-- [!] Apply migrations to live Cloudflare D1/R2/KV & deploy Edge Worker (blocked: live Cloudflare credentials not provisioned)
+- [x] Milestone 25 live Cloudflare D1/KV/R2 & Edge Worker rollout (`PASS` — KV `ai-traffic-gravity-kv`, D1 `ai-traffic-gravity-rollups` with `hourly_ai_traffic` table + `idx_hourly_domain_bucket` index, private R2 `ai-traffic-gravity-logs`, and live Worker `https://ai-traffic-gravity-edge.sensuraj007.workers.dev` verified: `GET /health` → `HTTP/2 200 {"status":"ok","service":"ai-traffic-gravity-edge"}`, unauth `POST /v1/ingest` → `HTTP/2 401` `cache-control: no-store`; `58/58` tests pass. Final step: confirm `KV`/`DB`/`R2_LOGS` bindings attached in Worker Settings.)
 - [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
 - [!] Publish MIT packages to npm (blocked: npm registry auth not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Sync Milestone 24 (`supabase/migrations/0002_harden_rls.sql`) to GitHub if not already synced, then proceed to Cloudflare D1/KV/R2 + `infra/edge-worker/worker.ts` (Milestone 23, `DEPLOY.md` Step 3) and `DODO_PAYMENTS_WEBHOOK_KEY` on Vercel.
+Attach the 3 bindings (`KV`, `DB`, `R2_LOGS`) in Cloudflare Worker `ai-traffic-gravity-edge` → Settings → Bindings, then move to `DEPLOY.md` Step 4 (`DODO_PAYMENTS_WEBHOOK_KEY` + `$1` replay test on Vercel) and GitHub backup secrets.
 
 
