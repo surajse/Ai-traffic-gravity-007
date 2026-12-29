@@ -1,0 +1,371 @@
+import { z } from 'zod';
+import { applyDodoWebhookTransition, type DodoWebhookEvent } from './billing-state';
+import { PlanTierSchema, SubscriptionStatusSchema } from './persistence-contracts';
+import type { OrgBillingState } from './types';
+
+export interface SupabaseBillingConfig {
+  supabaseUrl: string;
+  serviceRoleKey: string;
+}
+
+export interface PersistedWebhookResult {
+  statusCode: 200 | 400 | 404 | 502 | 503;
+  body: {
+    received?: boolean;
+    duplicate?: boolean;
+    ignoredOutOfOrder?: boolean;
+    periodExtended?: boolean;
+    note?: string;
+    plan?: OrgBillingState['plan'];
+    status?: OrgBillingState['status'];
+    error?: string;
+    blocked?: boolean;
+  };
+}
+
+const OrgIdSchema = z.string().uuid();
+const TimestampSchema = z.string().datetime({ offset: true });
+
+const OrganizationBillingRowSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(1),
+  plan: PlanTierSchema,
+  subscription_status: SubscriptionStatusSchema,
+  dodo_customer_id: z.string().min(1).nullable().default(null),
+  dodo_subscription_id: z.string().min(1).nullable().default(null),
+  current_period_end: TimestampSchema.nullable().default(null),
+  past_due_ends_at: TimestampSchema.nullable().default(null),
+  flagged_for_review: z.boolean().default(false),
+});
+
+const WebhookHistoryRowSchema = z.object({
+  webhook_id: z.string().min(1),
+  payload: z.unknown(),
+  processed_at: TimestampSchema.optional(),
+});
+
+const WebhookHistoryListSchema = z.array(WebhookHistoryRowSchema);
+const OrganizationBillingListSchema = z.array(OrganizationBillingRowSchema);
+
+const POSTGREST_TIMEOUT_MS = 8000;
+const RECENT_WEBHOOK_LIMIT = 20;
+
+export function loadSupabaseBillingConfig(
+  env: Record<string, string | undefined> = process.env
+): SupabaseBillingConfig | null {
+  const rawUrl = env.SUPABASE_URL?.trim();
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (!rawUrl || !serviceRoleKey) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== ''
+  ) {
+    return null;
+  }
+
+  const normalizedUrl = parsed.toString().replace(/\/+$/, '');
+  return {
+    supabaseUrl: normalizedUrl,
+    serviceRoleKey,
+  };
+}
+
+function buildRestHeaders(
+  serviceRoleKey: string,
+  extra: Record<string, string> = {}
+): Record<string, string> {
+  return {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+    Accept: 'application/json',
+    ...extra,
+  };
+}
+
+function findLatestWebhookTimestamp(rows: z.infer<typeof WebhookHistoryListSchema>): string | null {
+  let latestMs = 0;
+  let latestIso: string | null = null;
+
+  for (const row of rows) {
+    if (!row.payload || typeof row.payload !== 'object') {
+      continue;
+    }
+    const candidate = (row.payload as { timestamp?: unknown }).timestamp;
+    if (typeof candidate !== 'string') {
+      continue;
+    }
+    const parsedMs = new Date(candidate).getTime();
+    if (!Number.isNaN(parsedMs) && parsedMs > latestMs) {
+      latestMs = parsedMs;
+      latestIso = candidate;
+    }
+  }
+
+  return latestIso;
+}
+
+async function isDuplicateInsertConflict(response: Response): Promise<boolean> {
+  if (response.status === 409) {
+    return true;
+  }
+  try {
+    const body = (await response.json()) as { code?: unknown; message?: unknown };
+    if (body.code === '23505') {
+      return true;
+    }
+    if (typeof body.message === 'string' && /duplicate key/i.test(body.message)) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+async function rollbackWebhookClaim(
+  config: SupabaseBillingConfig,
+  webhookId: string,
+  fetchImpl: typeof fetch
+): Promise<void> {
+  try {
+    const deleteUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events?webhook_id=eq.${encodeURIComponent(webhookId)}`;
+    await fetchImpl(deleteUrl, {
+      method: 'DELETE',
+      headers: buildRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+  } catch {
+    // Best-effort cleanup so a transient PATCH failure can be retried safely.
+  }
+}
+
+export async function persistDodoWebhookEvent(
+  event: DodoWebhookEvent,
+  config: SupabaseBillingConfig | null,
+  fetchImpl: typeof fetch = fetch
+): Promise<PersistedWebhookResult> {
+  if (!config) {
+    return {
+      statusCode: 503,
+      body: {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for persistent webhook processing.',
+        blocked: true,
+      },
+    };
+  }
+
+  const webhookId = event.webhookId.trim();
+  if (!webhookId) {
+    return {
+      statusCode: 400,
+      body: { error: 'Missing webhook-id header.' },
+    };
+  }
+
+  const parsedOrgId = OrgIdSchema.safeParse(event.data.metadata?.org_id);
+  if (!parsedOrgId.success) {
+    return {
+      statusCode: 400,
+      body: { error: 'Missing or invalid data.metadata.org_id UUID.' },
+    };
+  }
+  const orgId = parsedOrgId.data;
+  const encodedOrgId = encodeURIComponent(orgId);
+
+  try {
+    // 1. Load current organization billing snapshot via service role.
+    const orgUrl = `${config.supabaseUrl}/rest/v1/organizations?select=id,name,plan,subscription_status,dodo_customer_id,dodo_subscription_id,current_period_end,past_due_ends_at,flagged_for_review&id=eq.${encodedOrgId}&limit=1`;
+    const orgRes = await fetchImpl(orgUrl, {
+      method: 'GET',
+      headers: buildRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!orgRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to load organization billing state.' },
+      };
+    }
+
+    const parsedOrgRows = OrganizationBillingListSchema.safeParse(await orgRes.json());
+    if (!parsedOrgRows.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Organization billing record failed schema validation.' },
+      };
+    }
+
+    const orgRow = parsedOrgRows.data[0];
+    if (!orgRow) {
+      return {
+        statusCode: 404,
+        body: { error: 'Organization not found.' },
+      };
+    }
+
+    // 2. Read recent webhook history for deterministic out-of-order protection.
+    const historyUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events?select=webhook_id,payload,processed_at&org_id=eq.${encodedOrgId}&order=processed_at.desc&limit=${RECENT_WEBHOOK_LIMIT}`;
+    const historyRes = await fetchImpl(historyUrl, {
+      method: 'GET',
+      headers: buildRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!historyRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to load webhook event history.' },
+      };
+    }
+
+    const parsedHistory = WebhookHistoryListSchema.safeParse(await historyRes.json());
+    if (!parsedHistory.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Webhook history payload failed schema validation.' },
+      };
+    }
+
+    const lastWebhookAt = findLatestWebhookTimestamp(parsedHistory.data);
+    const currentState: OrgBillingState = {
+      orgId: orgRow.id,
+      orgName: orgRow.name,
+      plan: orgRow.plan,
+      status: orgRow.subscription_status,
+      currentPeriodEnd: orgRow.current_period_end,
+      pastDueEndsAt: orgRow.past_due_ends_at,
+      lastWebhookAt,
+      processedWebhookIds: [],
+      dodoCustomerId: orgRow.dodo_customer_id,
+      flaggedForReview: orgRow.flagged_for_review,
+    };
+
+    // 3. Atomically claim webhook_id (PRIMARY KEY guarantees cross-instance idempotency).
+    const claimUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events`;
+    const claimRes = await fetchImpl(claimUrl, {
+      method: 'POST',
+      headers: buildRestHeaders(config.serviceRoleKey, {
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      }),
+      body: JSON.stringify({
+        webhook_id: webhookId,
+        event_type: event.type,
+        org_id: orgId,
+        payload: {
+          webhookId,
+          type: event.type,
+          timestamp: event.timestamp,
+          data: event.data,
+        },
+      }),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!claimRes.ok) {
+      if (await isDuplicateInsertConflict(claimRes)) {
+        return {
+          statusCode: 200,
+          body: {
+            received: true,
+            duplicate: true,
+            ignoredOutOfOrder: false,
+            periodExtended: false,
+            note: `Ignored duplicate webhook-id ${webhookId}.`,
+            plan: currentState.plan,
+            status: currentState.status,
+          },
+        };
+      }
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to record webhook idempotency event.' },
+      };
+    }
+
+    // 4. Compute deterministic state transition.
+    const outcome = applyDodoWebhookTransition(currentState, { ...event, webhookId });
+    if (outcome.ignoredOutOfOrder) {
+      return {
+        statusCode: 200,
+        body: {
+          received: true,
+          duplicate: false,
+          ignoredOutOfOrder: true,
+          periodExtended: false,
+          note: outcome.note,
+          plan: currentState.plan,
+          status: currentState.status,
+        },
+      };
+    }
+
+    // 5. Persist updated organization entitlements (service_role bypasses billing column trigger).
+    const patchPayload: Record<string, string | boolean | null> = {
+      plan: outcome.nextState.plan,
+      subscription_status: outcome.nextState.status,
+      current_period_end: outcome.nextState.currentPeriodEnd,
+      past_due_ends_at: outcome.nextState.pastDueEndsAt,
+      flagged_for_review: outcome.nextState.flaggedForReview,
+    };
+    if (outcome.nextState.dodoCustomerId) {
+      patchPayload.dodo_customer_id = outcome.nextState.dodoCustomerId;
+    }
+    if (typeof event.data.subscription_id === 'string' && event.data.subscription_id.trim().length > 0) {
+      patchPayload.dodo_subscription_id = event.data.subscription_id.trim();
+    }
+
+    const patchUrl = `${config.supabaseUrl}/rest/v1/organizations?id=eq.${encodedOrgId}`;
+    const patchRes = await fetchImpl(patchUrl, {
+      method: 'PATCH',
+      headers: buildRestHeaders(config.serviceRoleKey, {
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      }),
+      body: JSON.stringify(patchPayload),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!patchRes.ok) {
+      await rollbackWebhookClaim(config, webhookId, fetchImpl);
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to update organization billing entitlements.' },
+      };
+    }
+
+    return {
+      statusCode: 200,
+      body: {
+        received: true,
+        duplicate: false,
+        ignoredOutOfOrder: false,
+        periodExtended: outcome.periodExtended,
+        note: outcome.note,
+        plan: outcome.nextState.plan,
+        status: outcome.nextState.status,
+      },
+    };
+  } catch {
+    return {
+      statusCode: 502,
+      body: { error: 'Billing persistence request failed.' },
+    };
+  }
+}

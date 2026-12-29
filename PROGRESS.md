@@ -45,12 +45,13 @@
 - [x] Milestone 22 live Supabase Postgres RLS migration & verification (`PASS` — `0001_init_rls.sql` applied; live SQL Editor confirmed `rowsecurity = true` on all 5 tables (`billing_webhook_events`, `domains`, `gravity_audits`, `org_members`, `organizations`) and `0` `anon`/`authenticated` policies on `billing_webhook_events`; `57/57` tests pass)
 - [x] Milestone 24 Supabase RLS hardening (`PASS` live — `supabase/migrations/0002_harden_rls.sql` executed in live Supabase SQL Editor with `Success. No rows returned`; non-recursive `public.is_org_admin(UUID)` `SECURITY DEFINER` helper + `BEFORE UPDATE` trigger protecting all 7 billing columns on `public.organizations`; `58/58` tests passing)
 - [x] Milestone 25 live Cloudflare D1/KV/R2 & Edge Worker rollout (`PASS` — KV `ai-traffic-gravity-kv`, D1 `ai-traffic-gravity-rollups` with `hourly_ai_traffic` table + `idx_hourly_domain_bucket` index, private R2 `ai-traffic-gravity-logs`, all 3 Production bindings `DB`/`KV`/`R2_LOGS` attached in Dashboard, and live Worker `https://ai-traffic-gravity-edge.sensuraj007.workers.dev` verified: `GET /health` → `HTTP/2 200`, unauth `POST /v1/ingest` → `HTTP/2 401`, unknown `atg_live_...` key lookup via live `KV` → `HTTP/2 401 {"error":"Ingest key not recognized."}`; `58/58` tests pass)
-- [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY` not yet set on Vercel; returns `503` fail-closed)
+- [x] Milestone 26a persistent Supabase backing for Dodo webhooks & event parity (`lib/billing-persistence.ts`, `lib/billing-persistence.test.ts`, `app/api/webhooks/dodo/route.ts`, `.env.example`, `DEPLOY.md` — removed in-memory `liveOrgState`, atomic `webhook_id` PK claim with HTTP `409` / Postgres `23505` idempotency, out-of-order protection, best-effort rollback on PATCH failure, fail-closed `503` without `DODO_PAYMENTS_WEBHOOK_KEY`/`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`, all 9 Dodo events synced in `DEPLOY.md`; `70/70` tests pass)
+- [!] Live signed `$1` Dodo webhook & duplicate replay test (blocked: `DODO_PAYMENTS_WEBHOOK_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` not yet set on Vercel Production; `/api/webhooks/dodo` returns `503` fail-closed)
 - [!] Activate GitHub Actions CI & encrypted R2 backup cron (blocked: remote GitHub secrets not configured)
 - [!] Publish MIT packages to npm (blocked: npm registry auth not configured)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-Proceed to Milestone 26 (`DEPLOY.md` Step 4): configure Dodo Payments webhook (`https://aitrafficgravity.com/api/webhooks/dodo`, 9 events) + `DODO_PAYMENTS_WEBHOOK_KEY` in Vercel Production, then run signed webhook + duplicate `webhook-id` replay verification (and wire `app/api/webhooks/dodo/route.ts` to persistent Supabase writes before taking real payments).
+Sync Milestone 26a to GitHub, set `DODO_PAYMENTS_WEBHOOK_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel Production, redeploy, and run live Dodo webhook + duplicate `webhook-id` replay verification (Milestone 26).
 
 

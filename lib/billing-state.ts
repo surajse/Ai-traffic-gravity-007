@@ -28,6 +28,7 @@ export interface DodoWebhookEvent {
   data: {
     product_id?: string;
     customer_id?: string;
+    subscription_id?: string;
     past_due_ends_at?: string;
     current_period_end?: string;
     service_periods?: Array<{ kind?: string; end?: string }>;

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  applyDodoWebhookTransition,
   isSupportedDodoEventType,
   type DodoWebhookEvent,
 } from '@/lib/billing-state';
+import {
+  loadSupabaseBillingConfig,
+  persistDodoWebhookEvent,
+} from '@/lib/billing-persistence';
 import { verifyStandardWebhookSignature } from '@/lib/webhook-verify';
-import { INITIAL_BILLING_STATE } from '@/lib/sample-data';
 
 export const runtime = 'nodejs';
-
-let liveOrgState = { ...INITIAL_BILLING_STATE };
 
 function noStoreJson(body: unknown, status: number): NextResponse {
   return NextResponse.json(body, {
@@ -21,12 +21,24 @@ function noStoreJson(body: unknown, status: number): NextResponse {
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const webhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_KEY;
+  const supabaseConfig = loadSupabaseBillingConfig();
 
   if (!webhookSecret) {
     return noStoreJson(
       {
         error:
           'DODO_PAYMENTS_WEBHOOK_KEY is not configured. Live webhook verification is blocked until configured in Settings > Secrets.',
+        blocked: true,
+      },
+      503
+    );
+  }
+
+  if (!supabaseConfig) {
+    return noStoreJson(
+      {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured. Persistent webhook processing is blocked until configured in Settings > Secrets.',
         blocked: true,
       },
       503
@@ -67,19 +79,6 @@ export async function POST(req: NextRequest) {
     return noStoreJson({ error: 'Malformed JSON body.' }, 400);
   }
 
-  const outcome = applyDodoWebhookTransition(liveOrgState, event);
-  liveOrgState = outcome.nextState;
-
-  return noStoreJson(
-    {
-      received: true,
-      duplicate: outcome.duplicate,
-      ignoredOutOfOrder: outcome.ignoredOutOfOrder,
-      periodExtended: outcome.periodExtended,
-      note: outcome.note,
-      plan: liveOrgState.plan,
-      status: liveOrgState.status,
-    },
-    200
-  );
+  const result = await persistDodoWebhookEvent(event, supabaseConfig);
+  return noStoreJson(result.body, result.statusCode);
 }

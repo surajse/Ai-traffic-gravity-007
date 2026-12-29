@@ -10,7 +10,7 @@ This runbook lists the exact commands to take **AI Traffic Gravity (`aitrafficgr
 
 Your repository is synced to GitHub via AI Studio (or push locally with `git push -u origin main`). No Google Cloud project is required.
 
-- **Vercel (zero-config, recommended):** Import the GitHub repo, keep framework preset **Next.js** (Node.js `>=20`), and set server-side env vars (`APP_URL`, `DODO_PAYMENTS_WEBHOOK_KEY`, optional `GEMINI_API_KEY`).
+- **Vercel (zero-config, recommended):** Import the GitHub repo, keep framework preset **Next.js** (Node.js `>=20`), and set server-side env vars (`APP_URL`, `DODO_PAYMENTS_WEBHOOK_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `GEMINI_API_KEY`).
 - **Hostinger Business (Node.js Web App):** Connect the GitHub repo on Node.js `>=20`, build with `npm run build` (uses `output: 'standalone'`), and start with `npm run start`.
 
 ### Required GitHub Actions Secrets (`.github/workflows/backup-postgres.yml`)
@@ -22,7 +22,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 58 unit/RLS/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 70 unit/RLS/billing/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
 
 ---
 
@@ -97,22 +97,25 @@ npx wrangler kv key put --binding=KV --remote "keyhash:${KEY_HASH}" "<domain-uui
 Set these server-side environment variables in your host (never prefix with `NEXT_PUBLIC_`):
 - `GEMINI_API_KEY` — enables `POST /api/generate-fixes` using `gemini-helium`
 - `DODO_PAYMENTS_WEBHOOK_KEY` — enables raw-body Standard Webhooks HMAC verification on `POST /api/webhooks/dodo`
+- `SUPABASE_URL` — server-side Supabase HTTPS project URL for persistent `billing_webhook_events` and `organizations` updates
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only Supabase `service_role` key used strictly on the server (bypasses RLS for webhook writes)
 - `APP_URL` — canonical production URL (e.g. `https://aitrafficgravity.com`)
 
-Verify webhook fail-closed behavior before setting the key, then verify idempotency after setting it:
-1. Before configuring `DODO_PAYMENTS_WEBHOOK_KEY`, `POST /api/webhooks/dodo` returns `503`.
-2. In the Dodo Payments dashboard, point webhooks to `https://<your-domain>/api/webhooks/dodo` for:
+Verify webhook fail-closed behavior before setting the keys, then verify idempotency after setting them:
+1. Before configuring `DODO_PAYMENTS_WEBHOOK_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`, `POST /api/webhooks/dodo` returns `503` with `Cache-Control: no-store`.
+2. In the Dodo Payments dashboard, point webhooks to `https://<your-domain>/api/webhooks/dodo` for all **9** supported events:
    - `subscription.active`
    - `subscription.renewed`
    - `subscription.plan_changed`
    - `subscription.past_due`
    - `subscription.on_hold`
    - `subscription.paused`
+   - `subscription.unpaused`
    - `subscription.cancelled`
    - `dispute.opened`
-3. Execute a **$1 live test charge** and replay the same `webhook-id` delivery from Dodo's dashboard to confirm:
-   - First delivery returns `200 OK` and updates `organizations.plan`.
-   - Replayed delivery with the same `webhook-id` is ignored idempotently (`200 OK`, no duplicate row or double period extension).
+3. Execute a **$1 live test charge** (including `metadata.org_id`) and replay the same `webhook-id` delivery from Dodo's dashboard to confirm:
+   - First delivery returns `200 OK`, inserts into `billing_webhook_events`, and updates `organizations.plan`.
+   - Replayed delivery with the same `webhook-id` is ignored idempotently (`200 OK`, `duplicate: true`, no duplicate row or double period extension).
 
 ---
 
