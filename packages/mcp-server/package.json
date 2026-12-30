@@ -5,20 +5,25 @@
   "license": "MIT",
   "private": false,
   "type": "module",
-  "main": "./index.ts",
-  "types": "./index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
-    "gravity-mcp": "./stdio.ts"
+    "gravity-mcp": "./dist/stdio.js"
   },
   "exports": {
-    ".": "./index.ts",
-    "./stdio": "./stdio.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./stdio": {
+      "types": "./dist/stdio.d.ts",
+      "default": "./dist/stdio.js"
+    }
   },
   "files": [
     "LICENSE",
     "README.md",
-    "index.ts",
-    "stdio.ts"
+    "dist"
   ],
   "keywords": [
     "mcp",

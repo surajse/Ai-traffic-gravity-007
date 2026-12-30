@@ -127,3 +127,33 @@ Verify webhook fail-closed behavior before setting the keys, then verify idempot
   npx --yes tsx packages/cli/index.ts audit https://aitrafficgravity.com --json
   ```
 - Confirm `POST /api/audit` still returns `400` for `http://127.0.0.1` and `http://169.254.169.254`.
+
+---
+
+## 6. MIT Developer Packages (Release Prep & Publish Gate)
+
+Three MIT-licensed developer packages build into self-contained ESM JavaScript + TypeScript declarations under `dist/` via the zero-dependency TypeScript API script `scripts/build-packages.mjs`:
+- `@aitrafficgravity/edge` (`packages/edge-sdk`, `9` files, `8.53 kB` packed)
+- `@aitrafficgravity/mcp-server` (`packages/mcp-server`, `17` files, `19.68 kB` packed, `bin: gravity-mcp`)
+- `@aitrafficgravity/cli` (`packages/cli`, `17` files, `20.24 kB` packed, `bin: gravity`)
+
+Rebuild standalone bundles and verify clean tarballs (zero tests, zero `.env`, zero secrets, zero AGPL files, zero escaping imports):
+```bash
+npm run build:packages
+npm pack ./packages/edge-sdk --dry-run
+npm pack ./packages/mcp-server --dry-run
+npm pack ./packages/cli --dry-run
+```
+
+> **Note:** Milestone 33 resolved the raw `.ts` / cross-directory relative import blocker and verified an out-of-repo `/tmp` install smoke test on plain Node.js `>=20` (no `tsx`). Publishing to npm is pending npm registry auth (`npm login`).
+
+Once logged in to npm:
+```bash
+npm login
+npm publish ./packages/edge-sdk --access public
+npm publish ./packages/mcp-server --access public
+npm publish ./packages/cli --access public
+```
+
+Optional Vercel billing reminder: set `DODO_PRODUCT_PLAN_MAP` in Vercel Production env vars (see Section 4) if you want your live Dodo `pdt_...` product ID mapped to `growth` instead of the default `starter` tier.
+

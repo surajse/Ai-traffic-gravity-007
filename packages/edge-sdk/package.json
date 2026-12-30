@@ -5,15 +5,18 @@
   "license": "MIT",
   "private": false,
   "type": "module",
-  "main": "./index.ts",
-  "types": "./index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "files": [
     "LICENSE",
     "README.md",
-    "index.ts"
+    "dist"
   ],
   "keywords": [
     "ai-traffic",

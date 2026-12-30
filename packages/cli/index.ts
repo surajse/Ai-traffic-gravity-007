@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { AI_BOT_REGISTRY, buildRobotsSnippet } from '../../lib/bot-registry';
 import type { BotPurpose, GravityAuditResult, PolicyPresetId } from '../../lib/types';
@@ -156,8 +157,16 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   return 1;
 }
 
-const entryArg = process.argv[1];
-if (entryArg && pathToFileURL(entryArg).href === import.meta.url) {
+function isDirectCliExecution(entryArg: string | undefined): boolean {
+  if (!entryArg) return false;
+  try {
+    return pathToFileURL(realpathSync(entryArg)).href === import.meta.url;
+  } catch {
+    return pathToFileURL(entryArg).href === import.meta.url;
+  }
+}
+
+if (isDirectCliExecution(process.argv[1])) {
   runCli(process.argv.slice(2))
     .then((code) => {
       process.exitCode = code;

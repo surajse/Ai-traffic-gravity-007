@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "npx --yes tsx --test lib/*.test.ts packages/edge-sdk/*.test.ts packages/mcp-server/*.test.ts packages/cli/*.test.ts",
+    "build:packages": "node scripts/build-packages.mjs",
     "clean": "next clean"
   },
   "dependencies": {

@@ -5,18 +5,21 @@
   "license": "MIT",
   "private": false,
   "type": "module",
-  "main": "./index.ts",
-  "types": "./index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
-    "gravity": "./index.ts"
+    "gravity": "./dist/index.js"
   },
   "exports": {
-    ".": "./index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "files": [
     "LICENSE",
     "README.md",
-    "index.ts"
+    "dist"
   ],
   "keywords": [
     "cli",

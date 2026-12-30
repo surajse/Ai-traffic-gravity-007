@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { realpathSync } from 'node:fs';
 import readline from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
@@ -48,8 +49,16 @@ export async function runMcpStdio(
   }
 }
 
-const entryArg = process.argv[1];
-if (entryArg && pathToFileURL(entryArg).href === import.meta.url) {
+function isDirectStdioExecution(entryArg: string | undefined): boolean {
+  if (!entryArg) return false;
+  try {
+    return pathToFileURL(realpathSync(entryArg)).href === import.meta.url;
+  } catch {
+    return pathToFileURL(entryArg).href === import.meta.url;
+  }
+}
+
+if (isDirectStdioExecution(process.argv[1])) {
   runMcpStdio().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : 'Unexpected MCP stdio error.';
     console.error(message);

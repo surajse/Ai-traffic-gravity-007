@@ -72,6 +72,7 @@ test('every MIT package has valid package.json, LICENSE, README, exports, and ze
     assert.equal(typeof parsed.main, 'string');
 
     const mainTarget = path.join(pkg.dir, String(parsed.main));
+    assert.equal(parsed.main, './dist/index.js', `${manifestPath} main must target ./dist/index.js`);
     assert.equal(fileExists(mainTarget), true, `${mainTarget} referenced by main must exist`);
 
     assert.equal(
@@ -80,14 +81,18 @@ test('every MIT package has valid package.json, LICENSE, README, exports, and ze
       `${manifestPath} must define exports`
     );
     const exportsRecord = parsed.exports as Record<string, unknown>;
-    assert.equal(typeof exportsRecord['.'], 'string');
-    assert.equal(fileExists(path.join(pkg.dir, String(exportsRecord['.']))), true);
+    const rootExport = exportsRecord['.'] as { types?: unknown; default?: unknown } | undefined;
+    assert.equal(rootExport?.types, './dist/index.d.ts');
+    assert.equal(rootExport?.default, './dist/index.js');
+    assert.equal(fileExists(path.join(pkg.dir, String(rootExport?.types))), true);
+    assert.equal(fileExists(path.join(pkg.dir, String(rootExport?.default))), true);
 
     assert.equal(Array.isArray(parsed.files), true, `${manifestPath} must define files array`);
     const filesList = parsed.files as string[];
     assert.equal(filesList.includes('LICENSE'), true);
     assert.equal(filesList.includes('README.md'), true);
-    assert.equal(filesList.includes('index.ts'), true);
+    assert.equal(filesList.includes('dist'), true);
+    assert.equal(filesList.includes('index.ts'), false);
 
     if (pkg.requiresBin) {
       assert.equal(
@@ -96,7 +101,7 @@ test('every MIT package has valid package.json, LICENSE, README, exports, and ze
         `${manifestPath} must declare bin entry`
       );
       const binRecord = parsed.bin as Record<string, unknown>;
-      assert.equal(binRecord.gravity, './index.ts');
+      assert.equal(binRecord.gravity, './dist/index.js');
       assert.equal(fileExists(path.join(pkg.dir, String(binRecord.gravity))), true);
     }
 
@@ -126,14 +131,17 @@ test('pnpm-workspace.yaml and turbo.json are valid and non-destructive', () => {
   assert.equal(fileExists('package.json'), true);
 });
 
-test('mcp-server exposes ./stdio bin and infra/edge-worker declares private AGPL-3.0-only manifest', () => {
+test('mcp-server exposes ./stdio dist bin and infra/edge-worker declares private AGPL-3.0-only manifest', () => {
   const mcpManifest = JSON.parse(readText('packages/mcp-server/package.json')) as PackageManifest;
   const mcpExports = mcpManifest.exports as Record<string, unknown>;
-  assert.equal(mcpExports['./stdio'], './stdio.ts');
-  assert.equal(fileExists('packages/mcp-server/stdio.ts'), true);
+  const stdioExport = mcpExports['./stdio'] as { types?: unknown; default?: unknown } | undefined;
+  assert.equal(stdioExport?.types, './dist/stdio.d.ts');
+  assert.equal(stdioExport?.default, './dist/stdio.js');
+  assert.equal(fileExists('packages/mcp-server/dist/stdio.d.ts'), true);
+  assert.equal(fileExists('packages/mcp-server/dist/stdio.js'), true);
   const mcpBin = mcpManifest.bin as Record<string, unknown>;
-  assert.equal(mcpBin['gravity-mcp'], './stdio.ts');
-  assert.equal((mcpManifest.files as string[]).includes('stdio.ts'), true);
+  assert.equal(mcpBin['gravity-mcp'], './dist/stdio.js');
+  assert.equal((mcpManifest.files as string[]).includes('dist'), true);
 
   assert.equal(fileExists('infra/edge-worker/package.json'), true);
   const workerManifest = JSON.parse(readText('infra/edge-worker/package.json')) as PackageManifest;
