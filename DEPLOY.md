@@ -22,7 +22,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 73 unit/RLS/billing/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 76 unit/RLS/billing/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
 
 ---
 
@@ -99,6 +99,7 @@ Set these server-side environment variables in your host (never prefix with `NEX
 - `DODO_PAYMENTS_WEBHOOK_KEY` — enables raw-body Standard Webhooks HMAC verification on `POST /api/webhooks/dodo`
 - `SUPABASE_URL` — server-side Supabase HTTPS project URL for persistent `billing_webhook_events` and `organizations` updates
 - `SUPABASE_SERVICE_ROLE_KEY` — server-only Supabase secret key used strictly on the server (supports both legacy `service_role` JWTs via `apikey` + `Authorization: Bearer` and modern `sb_secret_...` keys via `apikey` only)
+- `DODO_PRODUCT_PLAN_MAP` — optional JSON map from real Dodo `pdt_...` product IDs to `starter` / `growth` / `agency` / `enterprise`
 - `APP_URL` — canonical production URL (e.g. `https://aitrafficgravity.com`)
 
 Verify webhook fail-closed behavior before setting the keys, then verify idempotency after setting them:

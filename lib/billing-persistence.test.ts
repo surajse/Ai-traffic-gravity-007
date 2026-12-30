@@ -546,3 +546,106 @@ test('persistDodoWebhookEvent omits Authorization Bearer for modern sb_secret_ k
     assert.equal(call.headers.get('authorization'), null);
   }
 });
+
+test('persistDodoWebhookEvent prevents concurrent subscription.renewed from clobbering subscription.active via CAS retry', async () => {
+  const sharedTimestamp = '2026-12-30T16:33:00.862315Z';
+  const dbRow = makeOrgRow();
+  let patchCount = 0;
+
+  const { fetchImpl } = createMockFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([{ ...dbRow }]);
+    }
+    if (call.method === 'GET' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'POST' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(201);
+    }
+    if (call.method === 'PATCH' && call.url.includes('/rest/v1/organizations')) {
+      patchCount += 1;
+      const body = JSON.parse(call.body ?? '{}') as Record<string, unknown>;
+      // Simulate subscription.active committing right before subscription.renewed's first CAS PATCH.
+      if (patchCount === 1) {
+        Object.assign(dbRow, {
+          plan: 'growth',
+          subscription_status: 'active',
+          dodo_customer_id: 'cus_race_001',
+          dodo_subscription_id: 'sub_race_001',
+          current_period_end: '2027-01-30T16:33:00.862315Z',
+        });
+        // Stale filter plan=eq.free&subscription_status=eq.inactive matches 0 rows.
+        return makeJsonResponse([]);
+      }
+      assert.match(call.url, /plan=eq\.growth/);
+      assert.match(call.url, /subscription_status=eq\.active/);
+      assert.equal(body.plan, 'growth');
+      assert.equal(body.subscription_status, 'active');
+      assert.equal(body.current_period_end, '2027-01-30T16:33:00.862315Z');
+      Object.assign(dbRow, body);
+      return makeJsonResponse([{ ...dbRow }]);
+    }
+    return makeJsonResponse({ error: 'unexpected' }, 500);
+  });
+
+  const config = loadSupabaseBillingConfig({
+    SUPABASE_URL: 'https://example-project.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: TEST_SERVICE_KEY,
+    DODO_PRODUCT_PLAN_MAP: JSON.stringify({ pdt_demo_growth: 'growth' }),
+  });
+  assert.ok(config);
+
+  const renewResult = await persistDodoWebhookEvent(
+    makeEvent({
+      webhookId: 'msg_race_renewed',
+      type: 'subscription.renewed',
+      timestamp: sharedTimestamp,
+      data: {
+        product_id: 'pdt_demo_growth',
+        customer: { customer_id: 'cus_race_001' },
+        subscription_id: 'sub_race_001',
+        next_billing_date: '2027-01-30T16:33:00.862315Z',
+        metadata: { org_id: TEST_ORG_ID },
+      },
+    }),
+    config,
+    fetchImpl
+  );
+
+  assert.equal(renewResult.statusCode, 200);
+  assert.equal(renewResult.body.plan, 'growth');
+  assert.equal(renewResult.body.status, 'active');
+  assert.equal(dbRow.plan, 'growth');
+  assert.equal(dbRow.subscription_status, 'active');
+  assert.equal(patchCount, 2);
+});
+
+test('persistDodoWebhookEvent rolls back webhook claim and returns 502 when CAS retries are exhausted', async () => {
+  const { fetchImpl, calls } = createMockFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([makeOrgRow()]);
+    }
+    if (call.method === 'GET' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'POST' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(201);
+    }
+    if (call.method === 'PATCH' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'DELETE' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(204);
+    }
+    return makeJsonResponse({ error: 'unexpected' }, 500);
+  });
+
+  const result = await persistDodoWebhookEvent(
+    makeEvent({ webhookId: 'msg_cas_exhausted' }),
+    TEST_CONFIG,
+    fetchImpl
+  );
+  assert.equal(result.statusCode, 502);
+  assert.equal(calls.filter((call) => call.method === 'PATCH').length, 3);
+  assert.equal(calls.some((call) => call.method === 'DELETE'), true);
+});

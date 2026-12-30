@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { applyDodoWebhookTransition, isSupportedDodoEventType } from './billing-state';
+import {
+  applyDodoWebhookTransition,
+  isSupportedDodoEventType,
+  parseProductPlanMap,
+} from './billing-state';
 import { verifyStandardWebhookSignature } from './webhook-verify';
 import { INITIAL_BILLING_STATE } from './sample-data';
 
@@ -149,4 +153,91 @@ test('Standard Webhooks HMAC signature verification accepts fresh valid, rejects
     ),
     false
   );
+});
+
+test('Dodo real payload supports next_billing_date, subscription_id service_periods, and parseProductPlanMap', () => {
+  const customMap = parseProductPlanMap(
+    JSON.stringify({ pdt_demo_growth: 'growth', pdt_bad: 'superadmin', '  ': 'agency' })
+  );
+  assert.deepEqual(customMap, { pdt_demo_growth: 'growth' });
+  assert.deepEqual(parseProductPlanMap('not-json'), {});
+  assert.deepEqual(parseProductPlanMap('["growth"]'), {});
+
+  const active = applyDodoWebhookTransition(
+    INITIAL_BILLING_STATE,
+    {
+      webhookId: 'msg_real_active',
+      type: 'subscription.active',
+      timestamp: '2026-12-30T16:33:00.862315Z',
+      data: {
+        product_id: 'pdt_demo_growth',
+        subscription_id: 'sub_demo_001',
+        customer: { customer_id: 'cus_demo_001' },
+        next_billing_date: '2027-01-30T16:33:00.862315Z',
+      },
+    },
+    { productPlanMap: customMap }
+  );
+  assert.equal(active.nextState.plan, 'growth');
+  assert.equal(active.nextState.status, 'active');
+  assert.equal(active.nextState.currentPeriodEnd, '2027-01-30T16:33:00.862315Z');
+  assert.equal(active.periodExtended, true);
+
+  // Empty service_periods on subscription.renewed must NOT extend or clear past_due
+  const emptyRenew = applyDodoWebhookTransition(
+    { ...active.nextState, status: 'past_due', pastDueEndsAt: '2027-02-05T00:00:00Z' },
+    {
+      webhookId: 'msg_empty_renew',
+      type: 'subscription.renewed',
+      timestamp: '2027-01-31T00:00:00Z',
+      data: {
+        subscription_id: 'sub_demo_001',
+        next_billing_date: '2027-02-28T00:00:00Z',
+        service_periods: [],
+      },
+    }
+  );
+  assert.equal(emptyRenew.periodExtended, false);
+  assert.equal(emptyRenew.nextState.status, 'past_due');
+  assert.equal(emptyRenew.nextState.currentPeriodEnd, '2027-01-30T16:33:00.862315Z');
+
+  // Real Dodo service_periods entry with matching subscription_id and ends_at extends and activates
+  const realRenew = applyDodoWebhookTransition(emptyRenew.nextState, {
+    webhookId: 'msg_real_renew',
+    type: 'subscription.renewed',
+    timestamp: '2027-02-01T00:00:00Z',
+    data: {
+      subscription_id: 'sub_demo_001',
+      service_periods: [
+        {
+          subscription_id: 'sub_demo_001',
+          starts_at: '2027-01-30T16:33:00.862315Z',
+          ends_at: '2027-02-28T16:33:00.862315Z',
+          proration_factor: '1',
+        },
+      ],
+    },
+  });
+  assert.equal(realRenew.periodExtended, true);
+  assert.equal(realRenew.nextState.status, 'active');
+  assert.equal(realRenew.nextState.pastDueEndsAt, null);
+  assert.equal(realRenew.nextState.currentPeriodEnd, '2027-02-28T16:33:00.862315Z');
+
+  // Non-matching subscription_id in service_periods must NOT extend
+  const mismatchRenew = applyDodoWebhookTransition(realRenew.nextState, {
+    webhookId: 'msg_mismatch_renew',
+    type: 'subscription.renewed',
+    timestamp: '2027-02-02T00:00:00Z',
+    data: {
+      subscription_id: 'sub_demo_001',
+      service_periods: [
+        {
+          subscription_id: 'sub_other_999',
+          ends_at: '2027-04-01T00:00:00Z',
+        },
+      ],
+    },
+  });
+  assert.equal(mismatchRenew.periodExtended, false);
+  assert.equal(mismatchRenew.nextState.currentPeriodEnd, '2027-02-28T16:33:00.862315Z');
 });

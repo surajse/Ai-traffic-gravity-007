@@ -21,6 +21,15 @@ export function isSupportedDodoEventType(value: unknown): value is DodoEventType
   );
 }
 
+export interface DodoServicePeriod {
+  kind?: string;
+  end?: string;
+  subscription_id?: string;
+  starts_at?: string;
+  ends_at?: string;
+  proration_factor?: string;
+}
+
 export interface DodoWebhookEvent {
   webhookId: string;
   type: DodoEventType;
@@ -32,9 +41,14 @@ export interface DodoWebhookEvent {
     subscription_id?: string;
     past_due_ends_at?: string;
     current_period_end?: string;
-    service_periods?: Array<{ kind?: string; end?: string }>;
+    next_billing_date?: string;
+    service_periods?: DodoServicePeriod[];
     metadata?: { org_id?: string };
   };
+}
+
+export interface TransitionOptions {
+  productPlanMap?: Record<string, PlanTier>;
 }
 
 export interface TransitionResult {
@@ -45,6 +59,8 @@ export interface TransitionResult {
   note: string;
 }
 
+const VALID_PLAN_TIERS = new Set<PlanTier>(['starter', 'growth', 'agency', 'enterprise']);
+
 const PRODUCT_TO_PLAN: Record<string, PlanTier> = {
   prod_starter: 'starter',
   prod_growth: 'growth',
@@ -52,14 +68,78 @@ const PRODUCT_TO_PLAN: Record<string, PlanTier> = {
   prod_enterprise: 'enterprise',
 };
 
-export function mapProductToPlan(productId?: string): PlanTier {
+export function parseProductPlanMap(raw?: string): Record<string, PlanTier> {
+  if (!raw || !raw.trim()) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, PlanTier> = {};
+    for (const [productId, plan] of Object.entries(parsed)) {
+      const trimmedId = productId.trim();
+      if (trimmedId.length > 0 && typeof plan === 'string' && VALID_PLAN_TIERS.has(plan as PlanTier)) {
+        result[trimmedId] = plan as PlanTier;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function mapProductToPlan(
+  productId?: string,
+  productPlanMap?: Record<string, PlanTier>
+): PlanTier {
   if (!productId) return 'starter';
-  return PRODUCT_TO_PLAN[productId] ?? 'starter';
+  const trimmed = productId.trim();
+  return productPlanMap?.[trimmed] ?? PRODUCT_TO_PLAN[trimmed] ?? 'starter';
+}
+
+function findMatchingSubscriptionServicePeriod(
+  data: DodoWebhookEvent['data']
+): DodoServicePeriod | null {
+  if (!Array.isArray(data.service_periods) || data.service_periods.length === 0) {
+    return null;
+  }
+  const targetSubId =
+    typeof data.subscription_id === 'string' ? data.subscription_id.trim() : '';
+
+  for (const period of data.service_periods) {
+    if (period.kind === 'subscription') {
+      return period;
+    }
+    const periodSubId =
+      typeof period.subscription_id === 'string' ? period.subscription_id.trim() : '';
+    const periodEndsAt =
+      typeof period.ends_at === 'string' ? period.ends_at.trim() : '';
+    if (periodSubId.length > 0 && periodEndsAt.length > 0) {
+      if (!targetSubId || periodSubId === targetSubId) {
+        return period;
+      }
+    }
+  }
+
+  return null;
+}
+
+function resolveIncomingPeriodEnd(data: DodoWebhookEvent['data']): string | undefined {
+  if (typeof data.current_period_end === 'string' && data.current_period_end.trim().length > 0) {
+    return data.current_period_end.trim();
+  }
+  if (typeof data.next_billing_date === 'string' && data.next_billing_date.trim().length > 0) {
+    return data.next_billing_date.trim();
+  }
+  return undefined;
 }
 
 export function applyDodoWebhookTransition(
   current: OrgBillingState,
-  event: DodoWebhookEvent
+  event: DodoWebhookEvent,
+  options: TransitionOptions = {}
 ): TransitionResult {
   if (current.processedWebhookIds.includes(event.webhookId)) {
     return {
@@ -105,34 +185,37 @@ export function applyDodoWebhookTransition(
     case 'subscription.active':
     case 'subscription.plan_changed':
     case 'subscription.unpaused': {
-      const nextPlan = mapProductToPlan(event.data.product_id);
+      const nextPlan = mapProductToPlan(event.data.product_id, options.productPlanMap);
       const resolvedPlan =
         event.type === 'subscription.unpaused'
           ? current.plan === 'free'
             ? nextPlan
             : current.plan
           : nextPlan;
+      const incomingPeriodEnd = resolveIncomingPeriodEnd(event.data);
       return {
         nextState: {
           ...baseState,
           plan: resolvedPlan,
           status: 'active',
           pastDueEndsAt: null,
-          currentPeriodEnd: event.data.current_period_end ?? current.currentPeriodEnd,
+          currentPeriodEnd: incomingPeriodEnd ?? current.currentPeriodEnd,
         },
         duplicate: false,
         ignoredOutOfOrder: false,
-        periodExtended: Boolean(event.data.current_period_end),
+        periodExtended: Boolean(incomingPeriodEnd),
         note: `Plan synced to ${resolvedPlan} (active).`,
       };
     }
 
     case 'subscription.renewed': {
-      const hasSubscriptionPeriod = Boolean(
-        event.data.service_periods?.some((period) => period.kind === 'subscription')
-      );
+      const matchingPeriod = findMatchingSubscriptionServicePeriod(event.data);
+      const hasSubscriptionPeriod = matchingPeriod !== null;
       const nextPeriodEnd = hasSubscriptionPeriod
-        ? event.data.current_period_end ?? current.currentPeriodEnd
+        ? event.data.current_period_end?.trim() ||
+          matchingPeriod.ends_at?.trim() ||
+          event.data.next_billing_date?.trim() ||
+          current.currentPeriodEnd
         : current.currentPeriodEnd;
 
       return {

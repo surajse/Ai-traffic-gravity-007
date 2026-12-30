@@ -1,11 +1,16 @@
 import { z } from 'zod';
-import { applyDodoWebhookTransition, type DodoWebhookEvent } from './billing-state';
+import {
+  applyDodoWebhookTransition,
+  parseProductPlanMap,
+  type DodoWebhookEvent,
+} from './billing-state';
 import { PlanTierSchema, SubscriptionStatusSchema } from './persistence-contracts';
-import type { OrgBillingState } from './types';
+import type { OrgBillingState, PlanTier } from './types';
 
 export interface SupabaseBillingConfig {
   supabaseUrl: string;
   serviceRoleKey: string;
+  productPlanMap?: Record<string, PlanTier>;
 }
 
 export interface PersistedWebhookResult {
@@ -49,6 +54,7 @@ const OrganizationBillingListSchema = z.array(OrganizationBillingRowSchema);
 
 const POSTGREST_TIMEOUT_MS = 8000;
 const RECENT_WEBHOOK_LIMIT = 20;
+const MAX_CAS_RETRIES = 2;
 
 export function loadSupabaseBillingConfig(
   env: Record<string, string | undefined> = process.env
@@ -78,10 +84,27 @@ export function loadSupabaseBillingConfig(
   }
 
   const normalizedUrl = parsed.toString().replace(/\/+$/, '');
-  return {
+  const productPlanMap = parseProductPlanMap(env.DODO_PRODUCT_PLAN_MAP);
+  const config: SupabaseBillingConfig = {
     supabaseUrl: normalizedUrl,
     serviceRoleKey,
   };
+  if (Object.keys(productPlanMap).length > 0) {
+    config.productPlanMap = productPlanMap;
+  }
+  return config;
+}
+
+function buildCasPatchUrl(
+  supabaseUrl: string,
+  encodedOrgId: string,
+  orgRow: z.infer<typeof OrganizationBillingRowSchema>
+): string {
+  const periodFilter =
+    orgRow.current_period_end === null
+      ? 'current_period_end=is.null'
+      : `current_period_end=eq.${encodeURIComponent(orgRow.current_period_end)}`;
+  return `${supabaseUrl}/rest/v1/organizations?id=eq.${encodedOrgId}&plan=eq.${encodeURIComponent(orgRow.plan)}&subscription_status=eq.${encodeURIComponent(orgRow.subscription_status)}&${periodFilter}`;
 }
 
 export function buildSupabaseRestHeaders(
@@ -303,68 +326,125 @@ export async function persistDodoWebhookEvent(
       };
     }
 
-    // 4. Compute deterministic state transition.
-    const outcome = applyDodoWebhookTransition(currentState, { ...event, webhookId });
-    if (outcome.ignoredOutOfOrder) {
+    // 4-5. Compute transition and persist via optimistic CAS PATCH so concurrent webhooks
+    // (e.g. subscription.active + subscription.renewed at the same timestamp) cannot clobber each other.
+    let activeOrgRow = orgRow;
+    for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt += 1) {
+      if (attempt > 0) {
+        const refreshRes = await fetchImpl(orgUrl, {
+          method: 'GET',
+          headers: buildSupabaseRestHeaders(config.serviceRoleKey),
+          signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+        });
+        if (!refreshRes.ok) {
+          await rollbackWebhookClaim(config, webhookId, fetchImpl);
+          return {
+            statusCode: 502,
+            body: { error: 'Failed to refresh organization billing state.' },
+          };
+        }
+        const refreshedRows = OrganizationBillingListSchema.safeParse(await refreshRes.json());
+        if (!refreshedRows.success || !refreshedRows.data[0]) {
+          await rollbackWebhookClaim(config, webhookId, fetchImpl);
+          return {
+            statusCode: 502,
+            body: { error: 'Organization billing record failed schema validation.' },
+          };
+        }
+        activeOrgRow = refreshedRows.data[0];
+      }
+
+      const freshState: OrgBillingState = {
+        orgId: activeOrgRow.id,
+        orgName: activeOrgRow.name,
+        plan: activeOrgRow.plan,
+        status: activeOrgRow.subscription_status,
+        currentPeriodEnd: activeOrgRow.current_period_end,
+        pastDueEndsAt: activeOrgRow.past_due_ends_at,
+        lastWebhookAt,
+        processedWebhookIds: [],
+        dodoCustomerId: activeOrgRow.dodo_customer_id,
+        flaggedForReview: activeOrgRow.flagged_for_review,
+      };
+
+      const outcome = applyDodoWebhookTransition(
+        freshState,
+        { ...event, webhookId },
+        { productPlanMap: config.productPlanMap }
+      );
+      if (outcome.ignoredOutOfOrder) {
+        return {
+          statusCode: 200,
+          body: {
+            received: true,
+            duplicate: false,
+            ignoredOutOfOrder: true,
+            periodExtended: false,
+            note: outcome.note,
+            plan: freshState.plan,
+            status: freshState.status,
+          },
+        };
+      }
+
+      const patchPayload: Record<string, string | boolean | null> = {
+        plan: outcome.nextState.plan,
+        subscription_status: outcome.nextState.status,
+        current_period_end: outcome.nextState.currentPeriodEnd,
+        past_due_ends_at: outcome.nextState.pastDueEndsAt,
+        flagged_for_review: outcome.nextState.flaggedForReview,
+      };
+      if (outcome.nextState.dodoCustomerId) {
+        patchPayload.dodo_customer_id = outcome.nextState.dodoCustomerId;
+      }
+      if (typeof event.data.subscription_id === 'string' && event.data.subscription_id.trim().length > 0) {
+        patchPayload.dodo_subscription_id = event.data.subscription_id.trim();
+      }
+
+      const patchUrl = buildCasPatchUrl(config.supabaseUrl, encodedOrgId, activeOrgRow);
+      const patchRes = await fetchImpl(patchUrl, {
+        method: 'PATCH',
+        headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        }),
+        body: JSON.stringify(patchPayload),
+        signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+      });
+
+      if (!patchRes.ok) {
+        await rollbackWebhookClaim(config, webhookId, fetchImpl);
+        return {
+          statusCode: 502,
+          body: { error: 'Failed to update organization billing entitlements.' },
+        };
+      }
+
+      if (patchRes.status !== 204) {
+        const updatedRaw: unknown = await patchRes.json().catch(() => null);
+        if (Array.isArray(updatedRaw) && updatedRaw.length === 0) {
+          continue;
+        }
+      }
+
       return {
         statusCode: 200,
         body: {
           received: true,
           duplicate: false,
-          ignoredOutOfOrder: true,
-          periodExtended: false,
+          ignoredOutOfOrder: false,
+          periodExtended: outcome.periodExtended,
           note: outcome.note,
-          plan: currentState.plan,
-          status: currentState.status,
+          plan: outcome.nextState.plan,
+          status: outcome.nextState.status,
         },
       };
     }
 
-    // 5. Persist updated organization entitlements (service_role bypasses billing column trigger).
-    const patchPayload: Record<string, string | boolean | null> = {
-      plan: outcome.nextState.plan,
-      subscription_status: outcome.nextState.status,
-      current_period_end: outcome.nextState.currentPeriodEnd,
-      past_due_ends_at: outcome.nextState.pastDueEndsAt,
-      flagged_for_review: outcome.nextState.flaggedForReview,
-    };
-    if (outcome.nextState.dodoCustomerId) {
-      patchPayload.dodo_customer_id = outcome.nextState.dodoCustomerId;
-    }
-    if (typeof event.data.subscription_id === 'string' && event.data.subscription_id.trim().length > 0) {
-      patchPayload.dodo_subscription_id = event.data.subscription_id.trim();
-    }
-
-    const patchUrl = `${config.supabaseUrl}/rest/v1/organizations?id=eq.${encodedOrgId}`;
-    const patchRes = await fetchImpl(patchUrl, {
-      method: 'PATCH',
-      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      }),
-      body: JSON.stringify(patchPayload),
-      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
-    });
-
-    if (!patchRes.ok) {
-      await rollbackWebhookClaim(config, webhookId, fetchImpl);
-      return {
-        statusCode: 502,
-        body: { error: 'Failed to update organization billing entitlements.' },
-      };
-    }
-
+    await rollbackWebhookClaim(config, webhookId, fetchImpl);
     return {
-      statusCode: 200,
-      body: {
-        received: true,
-        duplicate: false,
-        ignoredOutOfOrder: false,
-        periodExtended: outcome.periodExtended,
-        note: outcome.note,
-        plan: outcome.nextState.plan,
-        status: outcome.nextState.status,
-      },
+      statusCode: 502,
+      body: { error: 'Concurrent billing update conflict; retry webhook delivery.' },
     };
   } catch {
     return {
