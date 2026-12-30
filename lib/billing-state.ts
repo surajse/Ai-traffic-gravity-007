@@ -28,6 +28,7 @@ export interface DodoWebhookEvent {
   data: {
     product_id?: string;
     customer_id?: string;
+    customer?: { customer_id?: string };
     subscription_id?: string;
     past_due_ends_at?: string;
     current_period_end?: string;
@@ -85,11 +86,19 @@ export function applyDodoWebhookTransition(
     };
   }
 
+  const topLevelCustomerId =
+    typeof event.data.customer_id === 'string' ? event.data.customer_id.trim() : '';
+  const nestedCustomerId =
+    typeof event.data.customer?.customer_id === 'string'
+      ? event.data.customer.customer_id.trim()
+      : '';
+  const resolvedCustomerId = topLevelCustomerId || nestedCustomerId || current.dodoCustomerId;
+
   const baseState: OrgBillingState = {
     ...current,
     processedWebhookIds: [...current.processedWebhookIds, event.webhookId].slice(-100),
     lastWebhookAt: event.timestamp,
-    dodoCustomerId: event.data.customer_id ?? current.dodoCustomerId,
+    dodoCustomerId: resolvedCustomerId,
   };
 
   switch (event.type) {

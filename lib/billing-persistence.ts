@@ -84,16 +84,20 @@ export function loadSupabaseBillingConfig(
   };
 }
 
-function buildRestHeaders(
+export function buildSupabaseRestHeaders(
   serviceRoleKey: string,
   extra: Record<string, string> = {}
 ): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
     Accept: 'application/json',
     ...extra,
   };
+  // Legacy service_role JWTs accept Bearer auth; modern sb_secret_ keys authenticate strictly via apikey.
+  if (!serviceRoleKey.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${serviceRoleKey}`;
+  }
+  return headers;
 }
 
 function findLatestWebhookTimestamp(rows: z.infer<typeof WebhookHistoryListSchema>): string | null {
@@ -145,7 +149,7 @@ async function rollbackWebhookClaim(
     const deleteUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events?webhook_id=eq.${encodeURIComponent(webhookId)}`;
     await fetchImpl(deleteUrl, {
       method: 'DELETE',
-      headers: buildRestHeaders(config.serviceRoleKey),
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
       signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
     });
   } catch {
@@ -192,7 +196,7 @@ export async function persistDodoWebhookEvent(
     const orgUrl = `${config.supabaseUrl}/rest/v1/organizations?select=id,name,plan,subscription_status,dodo_customer_id,dodo_subscription_id,current_period_end,past_due_ends_at,flagged_for_review&id=eq.${encodedOrgId}&limit=1`;
     const orgRes = await fetchImpl(orgUrl, {
       method: 'GET',
-      headers: buildRestHeaders(config.serviceRoleKey),
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
       signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
     });
 
@@ -223,7 +227,7 @@ export async function persistDodoWebhookEvent(
     const historyUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events?select=webhook_id,payload,processed_at&org_id=eq.${encodedOrgId}&order=processed_at.desc&limit=${RECENT_WEBHOOK_LIMIT}`;
     const historyRes = await fetchImpl(historyUrl, {
       method: 'GET',
-      headers: buildRestHeaders(config.serviceRoleKey),
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
       signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
     });
 
@@ -260,7 +264,7 @@ export async function persistDodoWebhookEvent(
     const claimUrl = `${config.supabaseUrl}/rest/v1/billing_webhook_events`;
     const claimRes = await fetchImpl(claimUrl, {
       method: 'POST',
-      headers: buildRestHeaders(config.serviceRoleKey, {
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
         'Content-Type': 'application/json',
         Prefer: 'return=minimal',
       }),
@@ -334,7 +338,7 @@ export async function persistDodoWebhookEvent(
     const patchUrl = `${config.supabaseUrl}/rest/v1/organizations?id=eq.${encodedOrgId}`;
     const patchRes = await fetchImpl(patchUrl, {
       method: 'PATCH',
-      headers: buildRestHeaders(config.serviceRoleKey, {
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
         'Content-Type': 'application/json',
         Prefer: 'return=minimal',
       }),

@@ -435,3 +435,114 @@ test('dodo webhook route removes in-memory state, enforces no-store fail-closed 
   assert.equal(/NEXT_PUBLIC_SUPABASE_SERVICE/.test(envExample), false);
   assert.equal(/NEXT_PUBLIC_DODO/.test(envExample), false);
 });
+
+test('persistDodoWebhookEvent resolves nested data.customer.customer_id when top-level customer_id is absent', async () => {
+  let patchedBody: Record<string, unknown> = {};
+  const { fetchImpl } = createMockFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([makeOrgRow()]);
+    }
+    if (call.method === 'GET' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'POST' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(201);
+    }
+    if (call.method === 'PATCH' && call.url.includes('/rest/v1/organizations')) {
+      patchedBody = JSON.parse(call.body ?? '{}') as Record<string, unknown>;
+      return makeEmptyResponse(204);
+    }
+    return makeJsonResponse({ error: 'unexpected' }, 500);
+  });
+
+  const result = await persistDodoWebhookEvent(
+    makeEvent({
+      webhookId: 'msg_nested_cus',
+      data: {
+        product_id: 'prod_growth',
+        customer: { customer_id: 'cus_nested_001' },
+        subscription_id: 'sub_nested_001',
+        metadata: { org_id: TEST_ORG_ID },
+      },
+    }),
+    TEST_CONFIG,
+    fetchImpl
+  );
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(patchedBody.dodo_customer_id, 'cus_nested_001');
+  assert.equal(patchedBody.dodo_subscription_id, 'sub_nested_001');
+});
+
+test('persistDodoWebhookEvent prefers top-level data.customer_id over nested data.customer.customer_id', async () => {
+  let patchedBody: Record<string, unknown> = {};
+  const { fetchImpl } = createMockFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([makeOrgRow()]);
+    }
+    if (call.method === 'GET' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'POST' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(201);
+    }
+    if (call.method === 'PATCH' && call.url.includes('/rest/v1/organizations')) {
+      patchedBody = JSON.parse(call.body ?? '{}') as Record<string, unknown>;
+      return makeEmptyResponse(204);
+    }
+    return makeJsonResponse({ error: 'unexpected' }, 500);
+  });
+
+  const result = await persistDodoWebhookEvent(
+    makeEvent({
+      webhookId: 'msg_top_cus',
+      data: {
+        product_id: 'prod_starter',
+        customer_id: 'cus_top_001',
+        customer: { customer_id: 'cus_nested_ignored' },
+        metadata: { org_id: TEST_ORG_ID },
+      },
+    }),
+    TEST_CONFIG,
+    fetchImpl
+  );
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(patchedBody.dodo_customer_id, 'cus_top_001');
+});
+
+test('persistDodoWebhookEvent omits Authorization Bearer for modern sb_secret_ keys and keeps it for legacy JWT keys', async () => {
+  const modernKey = 'sb_secret_mock';
+  const modernConfig: SupabaseBillingConfig = {
+    supabaseUrl: 'https://example-project.supabase.co',
+    serviceRoleKey: modernKey,
+  };
+
+  const modernMock = createMockFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/rest/v1/organizations')) {
+      return makeJsonResponse([makeOrgRow()]);
+    }
+    if (call.method === 'GET' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeJsonResponse([]);
+    }
+    if (call.method === 'POST' && call.url.includes('/rest/v1/billing_webhook_events')) {
+      return makeEmptyResponse(201);
+    }
+    if (call.method === 'PATCH' && call.url.includes('/rest/v1/organizations')) {
+      return makeEmptyResponse(204);
+    }
+    return makeJsonResponse({ error: 'unexpected' }, 500);
+  });
+
+  const modernResult = await persistDodoWebhookEvent(
+    makeEvent({ webhookId: 'msg_modern_key' }),
+    modernConfig,
+    modernMock.fetchImpl
+  );
+  assert.equal(modernResult.statusCode, 200);
+  assert.equal(modernMock.calls.length, 4);
+  for (const call of modernMock.calls) {
+    assert.equal(call.headers.get('apikey'), modernKey);
+    assert.equal(call.headers.get('authorization'), null);
+  }
+});
