@@ -1,6 +1,6 @@
 # AI Traffic Gravity — Autopilot Progress (`PROGRESS.md`)
 
-**Last Verified Commit:** `8f958b9` (GitHub Actions CI `#106` green on `main`)  
+**Last Verified Commit:** `2d5b85a` (GitHub Actions CI `#115` & Publish MIT Packages `#1` dry-run green on `main`)  
 **Active Model:** `gemini-helium`
 
 ## Milestone Checklist
@@ -60,11 +60,11 @@
 - [x] Milestone 39 live `security.txt`, CI `#110` & root check (`PASS` on CI/live/model; release dry-run `BLOCKED` — not triggered yet: GitHub Actions **CI** `#110` (`0d9c50d`) `completed/success` — 5th consecutive green CI run `#106`–`#110`; live `https://aitrafficgravity.com/.well-known/security.txt` returns `HTTP/2 200`, `content-type: text/plain; charset=utf-8`, all RFC 9116 fields intact (no fallback route needed); live `GET /` `HTTP/2 200`; `gemini-helium` verbatim; `Publish MIT Packages` `NOT_TRIGGERED`)
 - [x] Milestone 40 final live browser sign-off on `https://aitrafficgravity.com` (`PASS` on browser/CI; release dry-run `BLOCKED` — not triggered yet: Playwright Chromium verified all 8 routes (`/`, `/dashboard`, `/traffic`, `/audit`, `/policies`, `/settings`, `/bots`, `/docs`) at `1440x900` and `390x844` — `16/16` checks `overflow: false`, `0` console/page/network errors, Hero scanner returned **`100/100` Grade `A`**, SSRF `http://127.0.0.1` returned `400` and displayed visible `[role=alert]` `"Private, loopback, or internal hostnames are blocked for safety."`, `Cmd+K` opened & closed on `Escape`, screenshots crisp; GitHub Actions **CI** `#112` (`4c2f131`) `completed/success` — 7 consecutive green CI runs `#106`–`#112`; `Publish MIT Packages` `NOT_TRIGGERED`)
 - [x] Milestone 41 live README badges & open-source launch kit (`README.md`, `LAUNCH.md`, `PROGRESS.md` — `PASS`: all 3 badge URLs `HTTP/2 200` including valid SVG CSP-sandboxed `/api/badge/aitrafficgravity.com`; `README.md` test count synced `77` → `78`; `LAUNCH.md` contains hype-free Show HN, Product Hunt, X thread, and pre-launch checklist grounded in verified metrics only; placeholder/secret scan clean; `typecheck` + `lint --max-warnings 0` + **`78/78` tests** exit `0`, `gemini-helium` verbatim, `.gitignore` & `public/assets/aistudio/` untouched)
-- [!] Milestone 42 final launch sync & release dry-run confirmation (CI **`#114`** (`5d56ef5`) `completed/success` & live `LAUNCH.md` / `README.md` badges `PASS` (`200` × 3, `78` tests); **`Publish MIT Packages` `BLOCKED`** — `NOT_TRIGGERED` on GitHub yet)
-- [!] Publish MIT packages to npm (blocked: npm registry auth not configured; 1-click `.github/workflows/publish-packages.yml` dry-run not yet triggered on GitHub)
+- [x] Milestone 42 final launch sync & release dry-run confirmation (`PASS` — GitHub Actions **CI** **`#115`** (`2d5b85a`) `completed/success` (**10 consecutive green runs** `#106`–`#115`), and **`Publish MIT Packages` `#1`** (`53026115725`, `41s`, `dry_run: true`) `completed/success` on every step (`typecheck`, `lint`, `hygiene`, `build:packages`, tests, plain-Node `dist/` smoke checks, `npm pack --dry-run --json`), with live publish step cleanly `[skipped]`; `LAUNCH.md` & all 3 `README.md` live badges `HTTP/2 200`; `.gitignore` & `public/assets/aistudio/` untouched)
+- [!] Publish MIT packages to npm (dry-run `#1` **`PASS`**; live publish awaits `NPM_TOKEN` / Trusted Publisher + running with `dry_run: false`)
 - [ ] Split into full Turborepo monorepo (`apps/web`, `apps/control-plane`, `apps/edge-worker`, `packages/*`)
 
 ## Next Action
-`LAUNCH.md`, `README.md` badges, and **CI `#114`** are live and green on `main` (`#106`–`#114` all `success`). Only manual action left to close Milestone 42: click **GitHub → Actions → Publish MIT Packages → Run workflow** (`dry_run: true`, or `dry_run: false` with `NPM_TOKEN` to publish). Account hygiene reminders: rotate old Supabase DB password if still active (update GitHub `SUPABASE_DB_URL`) and enable GitHub 2FA before Feb 3, 2027.
+**v1.0 Launch Complete — Milestones 1–42 are all `[x]` `PASS`!** You're ready to post using `LAUNCH.md`. Optional later actions: add `NPM_TOKEN` (or Trusted Publisher) and re-run **Publish MIT Packages** with `dry_run: false`, set `DODO_PRODUCT_PLAN_MAP` in Vercel, rotate old Supabase DB password if still active (update GitHub `SUPABASE_DB_URL`), and enable GitHub 2FA before Feb 3, 2027.
 
 
