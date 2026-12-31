@@ -312,4 +312,63 @@ test('DomainProvisioningPanel keeps tokens in memory only, never exposes hashes,
 
   const settingsSource = fs.readFileSync(path.join(process.cwd(), 'app/settings/page.tsx'), 'utf8');
   assert.match(settingsSource, /DomainProvisioningPanel/);
+  assert.match(panelSource, /edgeSync/);
+  assert.match(panelSource, /Edge KV:/);
+});
+
+test('createDomainRecord returns honest edgeSync status and never sends raw ingestKey to Cloudflare KV', async () => {
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  const kvConfig = {
+    accountId: 'a'.repeat(32),
+    namespaceId: 'b'.repeat(32),
+    apiToken: 'cf-mock-tok',
+  };
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    requests.push({ url, method: init?.method ?? 'GET', body });
+
+    if (url.includes('/rest/v1/domains')) {
+      const payload = JSON.parse(body) as { ingest_key_prefix: string; hostname: string };
+      return new Response(
+        JSON.stringify([
+          { ...SAMPLE_ROW, hostname: payload.hostname, ingest_key_prefix: payload.ingest_key_prefix },
+        ]),
+        { status: 201 }
+      );
+    }
+
+    return new Response(JSON.stringify({ success: true }), { status: 200 });
+  };
+
+  const synced = await createDomainRecord(
+    { orgId: SAMPLE_ORG_ID, hostname: 'example.com' },
+    SAMPLE_CONFIG,
+    mockFetch,
+    { kvConfig }
+  );
+  assert.equal(synced.statusCode, 201);
+  if (synced.statusCode !== 201) return;
+
+  assert.deepEqual(synced.body.edgeSync, { status: 'synced' });
+  const kvReq = requests.find((r) => r.url.includes('api.cloudflare.com'));
+  assert.equal(Boolean(kvReq), true);
+  assert.equal(kvReq?.method, 'PUT');
+  assert.equal(kvReq?.body, SAMPLE_DOMAIN_ID);
+  assert.equal(kvReq?.url.includes(synced.body.ingestKey), false);
+  const expectedHash = crypto.createHash('sha256').update(synced.body.ingestKey).digest('hex');
+  assert.equal(kvReq?.url.endsWith(`/values/keyhash:${expectedHash}`), true);
+
+  // Skipped when kvConfig is null (does not fail domain creation).
+  const skipped = await createDomainRecord(
+    { orgId: SAMPLE_ORG_ID, hostname: 'example.com' },
+    SAMPLE_CONFIG,
+    mockFetch,
+    { kvConfig: null }
+  );
+  assert.equal(skipped.statusCode, 201);
+  if (skipped.statusCode === 201) {
+    assert.equal(skipped.body.edgeSync.status, 'skipped');
+  }
 });

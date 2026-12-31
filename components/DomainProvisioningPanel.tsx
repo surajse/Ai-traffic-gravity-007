@@ -26,10 +26,16 @@ interface DomainSummary {
   createdAt: string;
 }
 
+interface EdgeSyncStatus {
+  status: 'synced' | 'skipped' | 'failed';
+  reason?: string;
+}
+
 interface OneTimeKeyReveal {
   hostname: string;
   value: string;
   notice: string;
+  edgeSync?: EdgeSyncStatus;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -159,6 +165,7 @@ export function DomainProvisioningPanel() {
         domain?: DomainSummary;
         ingestKey?: string;
         notice?: string;
+        edgeSync?: EdgeSyncStatus;
         error?: string;
       };
 
@@ -181,6 +188,7 @@ export function DomainProvisioningPanel() {
           notice:
             data.notice ??
             'Copy this ingest key now. Only its SHA-256 hash is stored and it cannot be shown again.',
+          edgeSync: data.edgeSync,
         });
       }
 
@@ -384,6 +392,25 @@ export function DomainProvisioningPanel() {
           <code className="mt-3 block w-full max-w-full overflow-x-auto whitespace-nowrap rounded-[6px] border border-[#FDE68A] bg-white px-3 py-2 font-mono text-xs text-[#0F172A]">
             {oneTimeKey.value}
           </code>
+
+          {oneTimeKey.edgeSync && (
+            <div
+              className={`mt-3 flex flex-wrap items-center gap-2 rounded-[6px] border px-3 py-2 text-xs ${
+                oneTimeKey.edgeSync.status === 'synced'
+                  ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+                  : oneTimeKey.edgeSync.status === 'failed'
+                    ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]'
+                    : 'border-[#E5E7EB] bg-[#F4F5F7] text-[#475569]'
+              }`}
+            >
+              <span className="font-mono font-semibold uppercase tracking-wide">
+                Edge KV: {oneTimeKey.edgeSync.status}
+              </span>
+              {oneTimeKey.edgeSync.reason && (
+                <span className="min-w-0 break-words">{oneTimeKey.edgeSync.reason}</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

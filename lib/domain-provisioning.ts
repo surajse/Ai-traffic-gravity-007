@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { parseShareDomain } from './audit-share';
 import { buildSupabaseRestHeaders, loadSupabaseBillingConfig } from './billing-persistence';
+import {
+  loadCloudflareKvConfig,
+  syncDomainKeyHashToKv,
+  type CloudflareKvConfig,
+  type KvSyncResult,
+} from './kv-sync';
 import { INGEST_KEY_PREFIX, hashIngestKey } from './persistence-contracts';
 
 export interface SupabaseDomainConfig {
@@ -269,8 +275,16 @@ async function isDuplicateDomainConflict(response: Response): Promise<boolean> {
 export async function createDomainRecord(
   input: unknown,
   config: SupabaseDomainConfig | null,
-  fetchImpl: typeof fetch = fetch
-): Promise<DomainApiResult<{ domain: PublicDomainRecord; ingestKey: string; notice: string }>> {
+  fetchImpl: typeof fetch = fetch,
+  options?: { kvConfig?: CloudflareKvConfig | null }
+): Promise<
+  DomainApiResult<{
+    domain: PublicDomainRecord;
+    ingestKey: string;
+    notice: string;
+    edgeSync: KvSyncResult;
+  }>
+> {
   if (!config) {
     return {
       statusCode: 503,
@@ -343,13 +357,25 @@ export async function createDomainRecord(
       };
     }
 
+    const createdDomain = toPublicDomainRecord(parsedRows.data[0]);
+    const resolvedKvConfig =
+      options && 'kvConfig' in options
+        ? (options.kvConfig ?? null)
+        : loadCloudflareKvConfig();
+    const edgeSync = await syncDomainKeyHashToKv(
+      { keyHash: generated.keyHash, domainId: createdDomain.id },
+      resolvedKvConfig,
+      fetchImpl
+    );
+
     return {
       statusCode: 201,
       body: {
-        domain: toPublicDomainRecord(parsedRows.data[0]),
+        domain: createdDomain,
         ingestKey: generated.rawKey,
         notice:
           'Copy this ingest key now. Only its SHA-256 hash is stored and it cannot be shown again.',
+        edgeSync,
       },
     };
   } catch {
