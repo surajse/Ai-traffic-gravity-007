@@ -1,0 +1,89 @@
+name: Publish MIT Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run build, tests, smoke checks, and npm pack --dry-run without publishing'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, Verify, Pack & Publish MIT Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies (matches bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run ESLint (0 warnings)
+        run: npm run lint -- --max-warnings 0
+
+      - name: Static hygiene check (zero suppressions or any casts)
+        run: |
+          if grep -rnIE '@ts-ignore|@ts-expect-error|eslint-disable|:\s*any\b|\bas\s+any\b' app components lib packages infra supabase --exclude-dir=node_modules --exclude-dir=.next; then
+            echo "Static hygiene violation found above."
+            exit 1
+          fi
+          echo "HYGIENE_CLEAN"
+
+      - name: Build standalone MIT packages (dist/ ESM + .d.ts)
+        run: npm run build:packages
+
+      - name: Run deterministic, RLS, idempotency, Edge SDK, MCP, CLI & packaging tests
+        run: npm test
+
+      - name: Subprocess smoke checks (plain Node dist/ CLI & MCP stdio bins)
+        run: |
+          set -euo pipefail
+          node packages/cli/dist/index.js --help > /dev/null
+          if node packages/cli/dist/index.js audit http://127.0.0.1 > /dev/null 2>&1; then
+            echo "Expected CLI audit SSRF block to exit non-zero."
+            exit 1
+          fi
+          MCP_OUT="$(printf '\n{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{bad\n' | node packages/mcp-server/dist/stdio.js)"
+          echo "$MCP_OUT" | grep -q '"ai-traffic-gravity-mcp"'
+          echo "$MCP_OUT" | grep -q '"code":-32700'
+
+      - name: Pack dry-run verification (all 3 MIT packages)
+        run: npm pack ./packages/edge-sdk ./packages/mcp-server ./packages/cli --dry-run --json
+
+      - name: Publish MIT packages to npm (dry_run == false only)
+        if: ${{ inputs.dry_run == false }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::NPM_TOKEN secret is required when dry_run is false."
+            exit 1
+          fi
+          npm publish ./packages/edge-sdk --access public --provenance
+          npm publish ./packages/mcp-server --access public --provenance
+          npm publish ./packages/cli --access public --provenance

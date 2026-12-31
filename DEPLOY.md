@@ -145,8 +145,13 @@ npm pack ./packages/mcp-server --dry-run
 npm pack ./packages/cli --dry-run
 ```
 
-> **Note:** Milestone 33 resolved the raw `.ts` / cross-directory relative import blocker and verified an out-of-repo `/tmp` install smoke test on plain Node.js `>=20` (no `tsx`). Publishing to npm is pending npm registry auth (`npm login`).
+> **Note:** Milestone 33 resolved the raw `.ts` / cross-directory relative import blocker and verified an out-of-repo `/tmp` install smoke test on plain Node.js `>=20` (no `tsx`). Publishing to npm is pending npm registry auth (`NPM_TOKEN` or local `npm login`).
 
+### Option A (Recommended): 1-Click GitHub Actions Release (`.github/workflows/publish-packages.yml`)
+1. **Dry run (no token required):** Go to **GitHub Repo → Actions → Publish MIT Packages → Run workflow**, keep `dry_run: true`, and verify typecheck, lint, `build:packages`, tests, plain-Node `dist/` smoke checks, and `npm pack --dry-run` all pass.
+2. **Real publish:** Create a granular npm Automation token with publish access to `@aitrafficgravity/*` (or configure an npm Trusted Publisher for GitHub Actions OIDC provenance), save it as repository secret **`NPM_TOKEN`** in **GitHub Repo → Settings → Secrets and variables → Actions**, then run **Publish MIT Packages** with `dry_run: false`. The publish step is fail-closed if `NPM_TOKEN` is empty and publishes with `--access public --provenance`.
+
+### Option B: Local Publish
 Once logged in to npm:
 ```bash
 npm login

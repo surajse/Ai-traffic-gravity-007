@@ -243,6 +243,37 @@ test('mutating API routes enforce Cache-Control: no-store and generate-fixes val
   }
 });
 
+test('publish-packages.yml enforces workflow_dispatch, dry_run default true, provenance permissions, build ordering, and fail-closed NPM_TOKEN', () => {
+  assert.equal(fileExists('.github/workflows/publish-packages.yml'), true);
+  const wf = readText('.github/workflows/publish-packages.yml');
+  assert.match(wf, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.match(wf, /dry_run:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*true/);
+  assert.match(wf, /permissions:[\s\S]*?contents:\s*read[\s\S]*?id-token:\s*write/);
+  assert.match(wf, /bun install --frozen-lockfile/);
+  assert.match(wf, /npm run typecheck/);
+  assert.match(wf, /--max-warnings 0/);
+  assert.match(wf, /npm run build:packages/);
+  assert.match(wf, /npm test/);
+  assert.equal(
+    wf.indexOf('npm run build:packages') < wf.indexOf('npm test'),
+    true,
+    'publish-packages.yml must build dist/ before npm test'
+  );
+  assert.match(wf, /node packages\/cli\/dist\/index\.js --help/);
+  assert.match(wf, /node packages\/mcp-server\/dist\/stdio\.js/);
+  assert.match(wf, /npm pack \.\/packages\/edge-sdk \.\/packages\/mcp-server \.\/packages\/cli --dry-run --json/);
+  assert.match(wf, /if:\s*\$\{\{\s*inputs\.dry_run\s*==\s*false\s*\}\}/);
+  assert.match(wf, /NODE_AUTH_TOKEN:\s*\$\{\{\s*secrets\.NPM_TOKEN\s*\}\}/);
+  assert.match(wf, /if \[ -z "\$\{NODE_AUTH_TOKEN:-\}" \]/);
+  assert.match(wf, /npm publish \.\/packages\/edge-sdk --access public --provenance/);
+  assert.match(wf, /npm publish \.\/packages\/mcp-server --access public --provenance/);
+  assert.match(wf, /npm publish \.\/packages\/cli --access public --provenance/);
+  assert.equal(/npm_[A-Za-z0-9]{20,}/.test(wf), false, 'Must never hardcode npm tokens');
+  for (const pattern of SECRET_PATTERNS) {
+    assert.equal(pattern.test(wf), false, 'Potential secret detected in publish-packages.yml');
+  }
+});
+
 
 
 
