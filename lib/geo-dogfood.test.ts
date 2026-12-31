@@ -104,3 +104,30 @@ test('private console routes declare noindex, nofollow, distinct titles, and exa
   }
 });
 
+test('SECURITY.md and public/.well-known/security.txt satisfy RFC 9116 and list verified controls', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+  const securityTxt = read('public/.well-known/security.txt');
+  assert.match(securityTxt, /^Contact:\s*mailto:security@aitrafficgravity\.com$/m);
+  assert.match(securityTxt, /^Canonical:\s*https:\/\/aitrafficgravity\.com\/\.well-known\/security\.txt$/m);
+  assert.match(securityTxt, /^Preferred-Languages:\s*en$/m);
+  assert.match(
+    securityTxt,
+    /^Policy:\s*https:\/\/github\.com\/surajse\/Ai-traffic-gravity-007\/blob\/main\/SECURITY\.md$/m
+  );
+  const expiresMatch = securityTxt.match(/^Expires:\s*(.+)$/m);
+  assert.notEqual(expiresMatch, null, 'security.txt must declare Expires');
+  const expiresMs = Date.parse(expiresMatch?.[1] ?? '');
+  assert.equal(Number.isFinite(expiresMs), true, 'security.txt Expires must be a valid ISO-8601 date');
+  assert.equal(expiresMs > Date.now(), true, 'security.txt Expires must be in the future');
+
+  const securityMd = read('SECURITY.md');
+  assert.equal(securityMd.includes('security@aitrafficgravity.com'), true);
+  assert.match(securityMd, /SSRF Guard/i);
+  assert.match(securityMd, /Standard Webhooks/i);
+  assert.match(securityMd, /Postgres RLS/i);
+  assert.match(securityMd, /Zero-Cookie/i);
+  assert.match(securityMd, /SHA-256/i);
+  assert.match(securityMd, /SVG CSP Sandbox/i);
+});
+
