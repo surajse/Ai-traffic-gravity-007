@@ -295,3 +295,21 @@ test('app/api/domains/route.ts enforces runtime nodejs, auth gate, no-store, and
   assert.match(routeSource, /503/);
   assert.equal(/ingest_key_hash/.test(routeSource), false);
 });
+
+test('DomainProvisioningPanel keeps tokens in memory only, never exposes hashes, and mounts on /settings', () => {
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/DomainProvisioningPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /\/api\/domains/);
+  assert.match(panelSource, /type="password"/);
+  assert.match(panelSource, /setOneTimeKey\(null\)/);
+  assert.match(panelSource, /role="alert"/);
+  assert.equal(/localStorage/.test(panelSource), false);
+  assert.equal(/sessionStorage/.test(panelSource), false);
+  assert.equal(/document\.cookie/.test(panelSource), false);
+  assert.equal(/ingest_key_hash/.test(panelSource), false);
+
+  const settingsSource = fs.readFileSync(path.join(process.cwd(), 'app/settings/page.tsx'), 'utf8');
+  assert.match(settingsSource, /DomainProvisioningPanel/);
+});

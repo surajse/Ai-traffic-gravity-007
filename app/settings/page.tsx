@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check, Copy, RefreshCw, Send } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
+import { DomainProvisioningPanel } from '@/components/DomainProvisioningPanel';
 import { applyDodoWebhookTransition, type DodoWebhookEvent } from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 
@@ -153,8 +154,10 @@ app.use(gravityExpress({
       title="Settings & Billing"
       breadcrumb={`Domains / ${activeDomain.hostname} / Settings`}
     >
+      <DomainProvisioningPanel />
+
       {/* SDK Install Card */}
-      <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-6">
+      <section className="mt-6 rounded-[12px] border border-[#E5E7EB] bg-white p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-[#0F172A]">1-line edge SDK installation</h2>
