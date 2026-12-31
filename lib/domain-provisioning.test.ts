@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  authorizeDomainRequest,
+  createDomainRecord,
+  extractBearerToken,
+  generateIngestKey,
+  listDomainRecords,
+  loadSupabaseDomainConfig,
+  type SupabaseDomainConfig,
+} from './domain-provisioning';
+
+const SAMPLE_ORG_ID = '11111111-1111-4111-8111-111111111111';
+const SAMPLE_DOMAIN_ID = '22222222-2222-4222-8222-222222222222';
+const SAMPLE_USER_ID = '33333333-3333-4333-8333-333333333333';
+const SAMPLE_ADMIN_TOKEN = 'fixture-admin-token-1';
+const SAMPLE_CONFIG: SupabaseDomainConfig = {
+  supabaseUrl: 'https://example-project.supabase.co',
+  serviceRoleKey: 'sb_secret_mock',
+  adminToken: SAMPLE_ADMIN_TOKEN,
+};
+
+const SAMPLE_ROW = {
+  id: SAMPLE_DOMAIN_ID,
+  org_id: SAMPLE_ORG_ID,
+  hostname: 'example.com',
+  ingest_key_prefix: 'atg_live_12345678',
+  verified_at: null,
+  latest_gravity_score: null,
+  policy_json: { preset: 'visibility', bots: {} },
+  created_at: '2026-12-31T12:00:00Z',
+};
+
+test('generateIngestKey produces unique CSPRNG atg_live_ keys with matching SHA-256 hash', async () => {
+  const first = await generateIngestKey();
+  const second = await generateIngestKey();
+
+  assert.notEqual(first.rawKey, second.rawKey);
+  assert.equal(first.rawKey.startsWith('atg_live_'), true);
+  assert.equal(first.keyPrefix.startsWith('atg_live_'), true);
+  assert.equal(first.keyPrefix.length, 'atg_live_'.length + 8);
+  assert.equal(first.rawKey.startsWith(first.keyPrefix), true);
+  assert.match(first.keyHash, /^[0-9a-f]{64}$/);
+
+  const expectedHash = crypto.createHash('sha256').update(first.rawKey).digest('hex');
+  assert.equal(first.keyHash, expectedHash);
+});
+
+test('loadSupabaseDomainConfig fails closed on missing or insecure URLs and reads optional adminToken', () => {
+  assert.equal(loadSupabaseDomainConfig({}), null);
+  assert.equal(
+    loadSupabaseDomainConfig({
+      SUPABASE_URL: 'http://insecure.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test',
+    }),
+    null
+  );
+  const loaded = loadSupabaseDomainConfig({
+    SUPABASE_URL: 'https://example-project.supabase.co/',
+    SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test',
+    DOMAINS_ADMIN_TOKEN: 'short',
+  });
+  assert.deepEqual(loaded, {
+    supabaseUrl: 'https://example-project.supabase.co',
+    serviceRoleKey: 'sb_secret_test',
+  });
+
+  const withAdmin = loadSupabaseDomainConfig({
+    SUPABASE_URL: 'https://example-project.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test',
+    DOMAINS_ADMIN_TOKEN: SAMPLE_ADMIN_TOKEN,
+  });
+  assert.equal(withAdmin?.adminToken, SAMPLE_ADMIN_TOKEN);
+});
+
+test('createDomainRecord fails closed when unconfigured and rejects SSRF/invalid hostnames and bad orgId', async () => {
+  let called = false;
+  const guardFetch: typeof fetch = async () => {
+    called = true;
+    throw new Error('fetch should not be called');
+  };
+
+  const unconfigured = await createDomainRecord(
+    { orgId: SAMPLE_ORG_ID, hostname: 'example.com' },
+    null,
+    guardFetch
+  );
+  assert.equal(unconfigured.statusCode, 503);
+  assert.equal(called, false);
+
+  for (const badHost of ['127.0.0.1', 'localhost', '169.254.169.254', '10.0.0.1', '::1', 'example.com:8080', 'ftp://example.com']) {
+    const res = await createDomainRecord(
+      { orgId: SAMPLE_ORG_ID, hostname: badHost },
+      SAMPLE_CONFIG,
+      guardFetch
+    );
+    assert.equal(res.statusCode, 400, `Expected 400 for blocked host ${badHost}`);
+    assert.equal(called, false);
+  }
+
+  const badOrg = await createDomainRecord(
+    { orgId: 'not-a-uuid', hostname: 'example.com' },
+    SAMPLE_CONFIG,
+    guardFetch
+  );
+  assert.equal(badOrg.statusCode, 400);
+  assert.equal(called, false);
+});
+
+test('createDomainRecord stores only SHA-256 hash, omits Authorization Bearer for sb_secret_, and returns raw key once', async () => {
+  let capturedUrl = '';
+  let capturedHeaders: Record<string, string> = {};
+  let capturedBody = '';
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
+    capturedBody = typeof init?.body === 'string' ? init.body : '';
+    const payload = JSON.parse(capturedBody) as { ingest_key_prefix: string; hostname: string };
+    return new Response(
+      JSON.stringify([
+        {
+          ...SAMPLE_ROW,
+          hostname: payload.hostname,
+          ingest_key_prefix: payload.ingest_key_prefix,
+        },
+      ]),
+      { status: 201, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const result = await createDomainRecord(
+    { orgId: SAMPLE_ORG_ID, hostname: 'HTTPS://Example.COM/docs', policyPreset: 'protect_training' },
+    SAMPLE_CONFIG,
+    mockFetch
+  );
+
+  assert.equal(result.statusCode, 201);
+  if (result.statusCode !== 201) return;
+
+  assert.equal(result.body.domain.hostname, 'example.com');
+  assert.equal(result.body.ingestKey.startsWith('atg_live_'), true);
+  assert.equal(result.body.domain.ingestKeyPrefix.startsWith('atg_live_'), true);
+  assert.equal('ingest_key_hash' in result.body.domain, false);
+  assert.equal('ingestKeyHash' in result.body.domain, false);
+
+  assert.equal(capturedUrl.includes('select=id,org_id,hostname,ingest_key_prefix,'), true);
+  assert.equal(capturedUrl.includes('ingest_key_hash'), false);
+  assert.equal(capturedHeaders.apikey, SAMPLE_CONFIG.serviceRoleKey);
+  assert.equal('authorization' in capturedHeaders, false);
+
+  // Raw ingest key MUST NEVER appear in the database payload.
+  assert.equal(capturedBody.includes(result.body.ingestKey), false);
+  const parsedDbPayload = JSON.parse(capturedBody) as Record<string, unknown>;
+  const expectedHash = crypto.createHash('sha256').update(result.body.ingestKey).digest('hex');
+  assert.equal(parsedDbPayload.ingest_key_hash, expectedHash);
+  assert.equal(parsedDbPayload.org_id, SAMPLE_ORG_ID);
+  assert.equal(parsedDbPayload.hostname, 'example.com');
+  assert.deepEqual(parsedDbPayload.policy_json, { preset: 'protect_training', bots: {} });
+});
+
+test('createDomainRecord returns 409 on duplicate constraint conflict', async () => {
+  const mockFetch: typeof fetch = async () =>
+    new Response(JSON.stringify({ code: '23505', message: 'duplicate key value violates unique constraint' }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  const result = await createDomainRecord(
+    { orgId: SAMPLE_ORG_ID, hostname: 'example.com' },
+    SAMPLE_CONFIG,
+    mockFetch
+  );
+  assert.equal(result.statusCode, 409);
+});
+
+test('listDomainRecords projects safe columns, omits hashes, and uses Bearer for legacy JWT service key', async () => {
+  let capturedUrl = '';
+  let capturedHeaders: Record<string, string> = {};
+
+  const legacyConfig: SupabaseDomainConfig = {
+    supabaseUrl: 'https://example-project.supabase.co',
+    serviceRoleKey: 'legacy.jwt.service-key',
+  };
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
+    return new Response(JSON.stringify([SAMPLE_ROW]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  const result = await listDomainRecords(SAMPLE_ORG_ID, legacyConfig, mockFetch);
+  assert.equal(result.statusCode, 200);
+  if (result.statusCode !== 200) return;
+
+  assert.equal(result.body.domains.length, 1);
+  assert.equal(result.body.domains[0]?.hostname, 'example.com');
+  assert.equal('ingest_key_hash' in (result.body.domains[0] ?? {}), false);
+  assert.equal(capturedUrl.includes('ingest_key_hash'), false);
+  assert.equal(capturedUrl.includes(`org_id=eq.${SAMPLE_ORG_ID}`), true);
+  assert.equal(capturedHeaders.authorization, `Bearer ${legacyConfig.serviceRoleKey}`);
+
+  const invalid = await listDomainRecords('bad-org-id', legacyConfig, mockFetch);
+  assert.equal(invalid.statusCode, 400);
+
+  const missingCfg = await listDomainRecords(SAMPLE_ORG_ID, null, mockFetch);
+  assert.equal(missingCfg.statusCode, 503);
+});
+
+test('authorizeDomainRequest enforces fail-closed 401/403/503 and verifies org membership role', async () => {
+  assert.equal(extractBearerToken(null), null);
+  assert.equal(extractBearerToken('Basic abc'), null);
+  assert.equal(extractBearerToken('Bearer tok_123'), 'tok_123');
+
+  const unconfigured = await authorizeDomainRequest(`Bearer ${SAMPLE_ADMIN_TOKEN}`, SAMPLE_ORG_ID, 'write', null);
+  assert.equal(unconfigured.ok, false);
+  if (!unconfigured.ok) assert.equal(unconfigured.statusCode, 503);
+
+  const noHeader = await authorizeDomainRequest(null, SAMPLE_ORG_ID, 'read', SAMPLE_CONFIG);
+  assert.equal(noHeader.ok, false);
+  if (!noHeader.ok) assert.equal(noHeader.statusCode, 401);
+
+  const adminOk = await authorizeDomainRequest(
+    `Bearer ${SAMPLE_ADMIN_TOKEN}`,
+    SAMPLE_ORG_ID,
+    'write',
+    SAMPLE_CONFIG
+  );
+  assert.deepEqual(adminOk, { ok: true, kind: 'admin' });
+
+  // Non-admin member: allowed to read, denied to write.
+  const memberFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: SAMPLE_USER_ID }), { status: 200 });
+    }
+    return new Response(JSON.stringify([{ role: 'member' }]), { status: 200 });
+  };
+
+  const memberRead = await authorizeDomainRequest('Bearer user-jwt', SAMPLE_ORG_ID, 'read', SAMPLE_CONFIG, memberFetch);
+  assert.deepEqual(memberRead, { ok: true, kind: 'user', userId: SAMPLE_USER_ID });
+
+  const memberWrite = await authorizeDomainRequest('Bearer user-jwt', SAMPLE_ORG_ID, 'write', SAMPLE_CONFIG, memberFetch);
+  assert.equal(memberWrite.ok, false);
+  if (!memberWrite.ok) assert.equal(memberWrite.statusCode, 403);
+
+  // Admin member: allowed to write.
+  const adminMemberFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: SAMPLE_USER_ID }), { status: 200 });
+    }
+    return new Response(JSON.stringify([{ role: 'admin' }]), { status: 200 });
+  };
+  const adminWrite = await authorizeDomainRequest(
+    'Bearer admin-jwt',
+    SAMPLE_ORG_ID,
+    'write',
+    SAMPLE_CONFIG,
+    adminMemberFetch
+  );
+  assert.deepEqual(adminWrite, { ok: true, kind: 'user', userId: SAMPLE_USER_ID });
+
+  // Non-member: denied read with 403.
+  const outsiderFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: SAMPLE_USER_ID }), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+  const outsiderRead = await authorizeDomainRequest('Bearer other-jwt', SAMPLE_ORG_ID, 'read', SAMPLE_CONFIG, outsiderFetch);
+  assert.equal(outsiderRead.ok, false);
+  if (!outsiderRead.ok) assert.equal(outsiderRead.statusCode, 403);
+
+  // Invalid JWT: 401.
+  const invalidJwtFetch: typeof fetch = async () => new Response(JSON.stringify({ msg: 'Invalid JWT' }), { status: 401 });
+  const badJwt = await authorizeDomainRequest('Bearer bad-jwt', SAMPLE_ORG_ID, 'read', SAMPLE_CONFIG, invalidJwtFetch);
+  assert.equal(badJwt.ok, false);
+  if (!badJwt.ok) assert.equal(badJwt.statusCode, 401);
+});
+
+test('app/api/domains/route.ts enforces runtime nodejs, auth gate, no-store, and zero hash exposure', () => {
+  const routeSource = fs.readFileSync(path.join(process.cwd(), 'app/api/domains/route.ts'), 'utf8');
+  assert.match(routeSource, /export const runtime = 'nodejs'/);
+  assert.match(routeSource, /loadSupabaseDomainConfig/);
+  assert.match(routeSource, /authorizeDomainRequest/);
+  assert.match(routeSource, /'Cache-Control': 'no-store'/);
+  assert.match(routeSource, /503/);
+  assert.equal(/ingest_key_hash/.test(routeSource), false);
+});
