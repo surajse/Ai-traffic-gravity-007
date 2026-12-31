@@ -183,8 +183,21 @@ test('CI workflow and root package.json enforce full verification parity', () =>
   }
   assert.match(ci, /npm run typecheck/);
   assert.match(ci, /--max-warnings 0/);
-  assert.match(ci, /npm test/);
   assert.match(ci, /npm run build:packages/);
+  assert.match(ci, /npm test/);
+  const buildPackagesIdx = ci.indexOf('npm run build:packages');
+  const testIdx = ci.indexOf('npm test');
+  const cliSmokeIdx = ci.indexOf('node packages/cli/dist/index.js --help');
+  assert.equal(
+    buildPackagesIdx > -1 && testIdx > -1 && buildPackagesIdx < testIdx,
+    true,
+    'CI must run npm run build:packages before npm test because dist/ is not committed'
+  );
+  assert.equal(
+    buildPackagesIdx < cliSmokeIdx,
+    true,
+    'CI must run npm run build:packages before plain-Node dist/ smoke checks'
+  );
   assert.match(ci, /node packages\/cli\/dist\/index\.js --help/);
   assert.match(ci, /node packages\/cli\/dist\/index\.js audit http:\/\/127\.0\.0\.1/);
   assert.match(ci, /node packages\/mcp-server\/dist\/stdio\.js/);

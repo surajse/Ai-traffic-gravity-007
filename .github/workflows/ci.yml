@@ -48,11 +48,11 @@ jobs:
           fi
           echo "HYGIENE_CLEAN"
 
-      - name: Run deterministic, RLS, idempotency, Edge SDK, MCP, CLI & packaging tests
-        run: npm test
-
       - name: Build standalone MIT packages (dist/ ESM + .d.ts)
         run: npm run build:packages
+
+      - name: Run deterministic, RLS, idempotency, Edge SDK, MCP, CLI & packaging tests
+        run: npm test
 
       - name: Subprocess smoke checks (plain Node dist/ CLI & MCP stdio bins)
         run: |
