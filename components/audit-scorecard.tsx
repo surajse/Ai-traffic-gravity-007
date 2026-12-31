@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Check, Copy, Download, Sparkles, ArrowRight } from 'lucide-react';
 import type { GravityAuditResult } from '@/lib/types';
@@ -9,6 +10,7 @@ interface AuditScorecardProps {
   onTrackInConsole?: (audit: GravityAuditResult) => void;
   onApplyEnriched?: (next: GravityAuditResult) => void;
   compact?: boolean;
+  showShareLink?: boolean;
 }
 
 type ArtifactTab = 'llms' | 'robots' | 'jsonld';
@@ -18,6 +20,7 @@ export function AuditScorecard({
   onTrackInConsole,
   onApplyEnriched,
   compact = false,
+  showShareLink = true,
 }: AuditScorecardProps) {
   const [artifactTab, setArtifactTab] = useState<ArtifactTab>('llms');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -202,6 +205,16 @@ export function AuditScorecard({
             )}
             <span>{copiedKey === 'badge' ? 'Badge Copied' : 'Copy Badge MD'}</span>
           </button>
+
+          {showShareLink && (
+            <Link
+              href={`/audit/${encodeURIComponent(audit.hostname)}`}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[6px] border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#2563EB] transition-colors hover:border-[#D1D5DB] hover:bg-[#EFF6FF]"
+            >
+              <span>Open shareable report</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Link>
+          )}
 
           {onTrackInConsole && (
             <button

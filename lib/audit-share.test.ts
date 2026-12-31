@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   buildBadgeImagePath,
@@ -98,4 +100,15 @@ test('buildEdgeSdkSnippet emits zero-cookie fail-open example without raw secret
   assert.equal(snippet.includes("domain: 'aitrafficgravity.com'"), true);
   assert.equal(snippet.includes('process.env.GRAVITY_INGEST_KEY'), true);
   assert.equal(snippet.includes('atg_live_'), false);
+});
+
+test('AuditScorecard links to /audit/<hostname> and /audit/[domain] disables self-link while staying noindex', () => {
+  const scorecard = fs.readFileSync(path.join(process.cwd(), 'components/audit-scorecard.tsx'), 'utf8');
+  assert.match(scorecard, /showShareLink\s*=\s*true/);
+  assert.match(scorecard, /href=\{`\/audit\/\$\{encodeURIComponent\(audit\.hostname\)\}`\}/);
+  assert.match(scorecard, /Open shareable report/);
+
+  const reportPage = fs.readFileSync(path.join(process.cwd(), 'app/audit/[domain]/page.tsx'), 'utf8');
+  assert.match(reportPage, /<AuditScorecard\s+audit=\{result\}\s+showShareLink=\{false\}\s*\/>/);
+  assert.match(reportPage, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/);
 });

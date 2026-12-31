@@ -314,7 +314,7 @@ export default async function ShareableAuditPage({ params }: PageProps) {
           sdkSnippet={buildEdgeSdkSnippet(result.hostname)}
         />
 
-        <AuditScorecard audit={result} />
+        <AuditScorecard audit={result} showShareLink={false} />
       </main>
     </div>
   );

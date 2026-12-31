@@ -1,7 +1,7 @@
 # AI Traffic Gravity (`aitrafficgravity.com`)
 
 [![CI](https://github.com/surajse/Ai-traffic-gravity-007/actions/workflows/ci.yml/badge.svg)](https://github.com/surajse/Ai-traffic-gravity-007/actions/workflows/ci.yml)
-[![Gravity Score](https://aitrafficgravity.com/api/badge/aitrafficgravity.com)](https://aitrafficgravity.com)
+[![Gravity Score](https://aitrafficgravity.com/api/badge/aitrafficgravity.com)](https://aitrafficgravity.com/audit/aitrafficgravity.com)
 [![License: MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2563EB)](./LICENSE)
 
 Open-source, white-minimalist **AI Traffic Control Plane** for verified AI crawler telemetry, deterministic `0–100` GEO auditing, edge policy routing (including HTTP 402), and cookie-less AI referral attribution.
@@ -43,7 +43,7 @@ Open `http://localhost:3000`.
 ## Verification Commands
 
 ```bash
-# Typecheck, lint (0 warnings), and run all 78 deterministic/RLS/billing/SDK/MCP/CLI/packaging tests
+# Typecheck, lint (0 warnings), and run all 84 deterministic/RLS/billing/SDK/MCP/CLI/packaging tests
 npm run typecheck && npm run lint -- --max-warnings 0 && npm test
 
 # Build standalone MIT ESM bundles (dist/*.js + dist/*.d.ts) and smoke-test on plain Node.js >=20
