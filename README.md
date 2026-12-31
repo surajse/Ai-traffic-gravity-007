@@ -2,7 +2,7 @@
 
 Open-source, white-minimalist **AI Traffic Control Plane** for verified AI crawler telemetry, deterministic `0–100` GEO auditing, edge policy routing (including HTTP 402), and cookie-less AI referral attribution.
 
-> **Status note:** Everything in this repository runs and builds locally with sample console telemetry. Live cloud provisioning (GitHub Actions, Supabase Postgres RLS, Cloudflare D1/R2/KV + Worker deployment, and live Dodo Payments dashboard webhooks) is documented step-by-step in [`DEPLOY.md`](./DEPLOY.md).
+> **Status note:** The control plane is live at `https://aitrafficgravity.com` with Supabase Postgres RLS (`0001_init_rls.sql` + `0002_harden_rls.sql`), Cloudflare D1/R2/KV + Edge Worker, encrypted daily R2 Postgres backups, and verified live Dodo Payments webhooks. Full setup and release steps are documented in [`DEPLOY.md`](./DEPLOY.md).
 
 ## What's Included
 
@@ -12,10 +12,10 @@ Open-source, white-minimalist **AI Traffic Control Plane** for verified AI crawl
 - **GEO/SEO Dogfooding** — `/llms.txt`, `/llms-full.txt`, `/docs.md`, `/robots.txt`, `/sitemap.xml`, and XML-escaped cached SVG badges (`/api/badge/[domain]`).
 - **MIT Developer Packages (`packages/`)**
   - `packages/edge-sdk` — Fail-open, zero-cookie edge middleware (`waitUntil()`, `<= 1500ms` timeout abort, `<= 100` batch cap) and cookie-less AI referral beacon.
-  - `packages/mcp-server` — JSON-RPC 2.0 MCP tool handler (`audit_site_gravity`, `lookup_ai_bot`, `generate_robots_policy`) with SSRF protection.
-  - `packages/cli` — Lightweight CLI runner (`bots`, `bot <slug>`, `robots <preset>`, `audit <url> [--json]`).
-- **Production Infrastructure Scaffolds**
-  - `supabase/migrations/0001_init_rls.sql` — Multi-tenant Postgres schema with mandatory Row-Level Security (RLS) on all 5 tenant/billing tables.
+  - `packages/mcp-server` — JSON-RPC 2.0 MCP tool handler (`audit_site_gravity`, `lookup_ai_bot`, `generate_robots_policy`) with SSRF protection and `stdio` bin (`gravity-mcp`).
+  - `packages/cli` — Standalone CLI runner (`bots`, `bot <slug>`, `robots <preset>`, `audit <url> [--json]`).
+- **Production Infrastructure**
+  - `supabase/migrations/0001_init_rls.sql` & `0002_harden_rls.sql` — Multi-tenant Postgres schema with mandatory Row-Level Security (RLS) on all 5 tenant/billing tables and trigger-protected billing columns.
   - `infra/d1/schema.sql` — Cloudflare D1 indexed hourly rollup DDL (`hourly_ai_traffic`) protecting the 100k writes/day free-tier cap.
   - `infra/edge-worker/worker.ts` — Zero-dependency Cloudflare Worker for `POST /v1/ingest` (SHA-256 `X-Gravity-Key` KV lookup, R2 raw NDJSON archival, D1 rollup upsert via `waitUntil()`) and `GET /health`.
   - `.github/workflows/` — CI gate (`ci.yml`) and daily AES-256 GPG-encrypted `pg_dump` to private R2 (`backup-postgres.yml`).
@@ -39,13 +39,15 @@ Open `http://localhost:3000`.
 ## Verification Commands
 
 ```bash
-# Run all deterministic unit, RLS contract, worker, SDK, MCP & CLI tests
-npx --yes tsx --test lib/*.test.ts packages/edge-sdk/*.test.ts packages/mcp-server/*.test.ts packages/cli/*.test.ts
+# Typecheck, lint (0 warnings), and run all 76 deterministic/RLS/billing/SDK/MCP/CLI/packaging tests
+npm run typecheck && npm run lint -- --max-warnings 0 && npm test
 
-# Lint (0 errors, 0 warnings)
-npm run lint
+# Build standalone MIT ESM bundles (dist/*.js + dist/*.d.ts) and smoke-test on plain Node.js >=20
+npm run build:packages
+node packages/cli/dist/index.js --help
+node packages/mcp-server/dist/stdio.js
 
-# Production build
+# Production Next.js build
 npm run build
 ```
 
@@ -57,12 +59,14 @@ components/           # Minimalist UI shell, charts, command palette, audit scor
 lib/                  # Pure deterministic auditor, SSRF guard, bot registry, billing statechart
 packages/
   edge-sdk/           # MIT: fail-open Edge SDK & zero-cookie referral beacon
-  mcp-server/         # MIT: JSON-RPC 2.0 MCP server handler
+  mcp-server/         # MIT: JSON-RPC 2.0 MCP server handler & stdio bin
   cli/                # MIT: CLI runner (gravity bots|bot|robots|audit)
+scripts/
+  build-packages.mjs  # Zero-dependency TypeScript API builder for standalone MIT dist/ bundles
 infra/
   d1/                 # Cloudflare D1 hourly rollup schema
   edge-worker/        # Cloudflare Worker + Wrangler config template
-supabase/migrations/  # Postgres schema + mandatory multi-tenant RLS policies
+supabase/migrations/  # Postgres schema + hardened multi-tenant RLS policies
 .github/workflows/    # CI gate & daily encrypted Postgres backup workflow
 ```
 

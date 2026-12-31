@@ -161,6 +161,7 @@ test('CI workflow and root package.json enforce full verification parity', () =>
   assert.match(rootManifest.engines?.node ?? '', />=20/);
   const scripts = rootManifest.scripts ?? {};
   assert.equal(scripts.typecheck, 'tsc --noEmit');
+  assert.equal(scripts['build:packages'], 'node scripts/build-packages.mjs');
   assert.equal(typeof scripts.test, 'string');
   assert.match(scripts.test, /lib\/\*\.test\.ts/);
   assert.match(scripts.test, /packages\/edge-sdk\/\*\.test\.ts/);
@@ -183,8 +184,10 @@ test('CI workflow and root package.json enforce full verification parity', () =>
   assert.match(ci, /npm run typecheck/);
   assert.match(ci, /--max-warnings 0/);
   assert.match(ci, /npm test/);
-  assert.match(ci, /packages\/cli\/index\.ts/);
-  assert.match(ci, /packages\/mcp-server\/stdio\.ts/);
+  assert.match(ci, /npm run build:packages/);
+  assert.match(ci, /node packages\/cli\/dist\/index\.js --help/);
+  assert.match(ci, /node packages\/cli\/dist\/index\.js audit http:\/\/127\.0\.0\.1/);
+  assert.match(ci, /node packages\/mcp-server\/dist\/stdio\.js/);
   assert.match(ci, /npm run build/);
 });
 

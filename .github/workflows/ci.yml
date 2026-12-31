@@ -51,15 +51,18 @@ jobs:
       - name: Run deterministic, RLS, idempotency, Edge SDK, MCP, CLI & packaging tests
         run: npm test
 
-      - name: Subprocess smoke checks (CLI bin & MCP stdio transport)
+      - name: Build standalone MIT packages (dist/ ESM + .d.ts)
+        run: npm run build:packages
+
+      - name: Subprocess smoke checks (plain Node dist/ CLI & MCP stdio bins)
         run: |
           set -euo pipefail
-          npx --yes tsx packages/cli/index.ts --help > /dev/null
-          if npx --yes tsx packages/cli/index.ts audit http://127.0.0.1 > /dev/null 2>&1; then
+          node packages/cli/dist/index.js --help > /dev/null
+          if node packages/cli/dist/index.js audit http://127.0.0.1 > /dev/null 2>&1; then
             echo "Expected CLI audit SSRF block to exit non-zero."
             exit 1
           fi
-          MCP_OUT="$(printf '\n{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{bad\n' | npx --yes tsx packages/mcp-server/stdio.ts)"
+          MCP_OUT="$(printf '\n{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{bad\n' | node packages/mcp-server/dist/stdio.js)"
           echo "$MCP_OUT" | grep -q '"ai-traffic-gravity-mcp"'
           echo "$MCP_OUT" | grep -q '"code":-32700'
 
