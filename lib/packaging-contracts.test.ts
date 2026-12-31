@@ -234,6 +234,7 @@ test('mutating API routes enforce Cache-Control: no-store and generate-fixes val
   for (const routePath of [
     'app/api/audit/route.ts',
     'app/api/domains/route.ts',
+    'app/api/domains/[id]/rotate-key/route.ts',
     'app/api/generate-fixes/route.ts',
     'app/api/ingest/route.ts',
     'app/api/webhooks/dodo/route.ts',

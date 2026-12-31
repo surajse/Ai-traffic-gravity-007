@@ -10,6 +10,7 @@ import {
   generateIngestKey,
   listDomainRecords,
   loadSupabaseDomainConfig,
+  rotateDomainIngestKey,
   type SupabaseDomainConfig,
 } from './domain-provisioning';
 
@@ -371,4 +372,158 @@ test('createDomainRecord returns honest edgeSync status and never sends raw inge
   if (skipped.statusCode === 201) {
     assert.equal(skipped.body.edgeSync.status, 'skipped');
   }
+});
+
+test('rotateDomainIngestKey enforces UUIDs, cross-tenant 404, CAS 409, and safe KV PUT-before-DELETE', async () => {
+  const oldHash = 'd'.repeat(64);
+  const kvConfig = {
+    accountId: 'a'.repeat(32),
+    namespaceId: 'b'.repeat(32),
+    apiToken: 'cf-mock-tok',
+  };
+
+  const unconfigured = await rotateDomainIngestKey(SAMPLE_DOMAIN_ID, SAMPLE_ORG_ID, null);
+  assert.equal(unconfigured.statusCode, 503);
+
+  const badIds = await rotateDomainIngestKey('bad-id', SAMPLE_ORG_ID, SAMPLE_CONFIG);
+  assert.equal(badIds.statusCode, 400);
+
+  // Cross-tenant or missing domain returns 404 without patching or touching KV.
+  const notFound = await rotateDomainIngestKey(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async () => new Response(JSON.stringify([]), { status: 200 }),
+    { kvConfig }
+  );
+  assert.equal(notFound.statusCode, 404);
+
+  // Concurrent rotation CAS conflict returns 409 without touching KV.
+  let kvCalledOnConflict = false;
+  const casConflict = await rotateDomainIngestKey(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      if (url.includes('api.cloudflare.com')) {
+        kvCalledOnConflict = true;
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if ((init?.method ?? 'GET') === 'GET') {
+        return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID, ingest_key_hash: oldHash }]), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    },
+    { kvConfig }
+  );
+  assert.equal(casConflict.statusCode, 409);
+  assert.equal(kvCalledOnConflict, false);
+
+  // Happy path: CAS PATCH -> KV PUT new hash -> KV DELETE old hash (never sending raw key).
+  const sequence: Array<{ method: string; url: string; body: string }> = [];
+  const rotated = await rotateDomainIngestKey(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? init.body : '';
+      sequence.push({ method, url, body });
+
+      if (url.includes('api.cloudflare.com')) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (method === 'GET') {
+        return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID, ingest_key_hash: oldHash }]), {
+          status: 200,
+        });
+      }
+      const patch = JSON.parse(body) as { ingest_key_prefix: string };
+      return new Response(
+        JSON.stringify([{ ...SAMPLE_ROW, ingest_key_prefix: patch.ingest_key_prefix }]),
+        { status: 200 }
+      );
+    },
+    { kvConfig }
+  );
+
+  assert.equal(rotated.statusCode, 200);
+  if (rotated.statusCode !== 200) return;
+
+  assert.equal(rotated.body.ingestKey.startsWith('atg_live_'), true);
+  assert.deepEqual(rotated.body.edgeSync, { status: 'synced' });
+  assert.deepEqual(rotated.body.oldKeyRevoked, { status: 'synced' });
+  assert.equal('ingest_key_hash' in rotated.body.domain, false);
+  assert.equal('ingestKeyHash' in rotated.body.domain, false);
+
+  const newHash = crypto.createHash('sha256').update(rotated.body.ingestKey).digest('hex');
+  assert.deepEqual(
+    sequence.map((entry) => entry.method),
+    ['GET', 'PATCH', 'PUT', 'DELETE']
+  );
+  assert.equal(sequence[1]?.url.includes(`ingest_key_hash=eq.${oldHash}`), true);
+  assert.equal(sequence[1]?.body.includes(rotated.body.ingestKey), false);
+  assert.equal(sequence[2]?.url.endsWith(`/values/keyhash:${newHash}`), true);
+  assert.equal(sequence[2]?.body, SAMPLE_DOMAIN_ID);
+  assert.equal(sequence[3]?.url.endsWith(`/values/keyhash:${oldHash}`), true);
+
+  // If new key KV sync fails, old key MUST NOT be revoked (prevents live outage).
+  let deletedOldAfterFailure = false;
+  const syncFail = await rotateDomainIngestKey(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.includes('api.cloudflare.com')) {
+        if (method === 'DELETE') deletedOldAfterFailure = true;
+        return new Response('err', { status: 500 });
+      }
+      if (method === 'GET') {
+        return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID, ingest_key_hash: oldHash }]), {
+          status: 200,
+        });
+      }
+      const patch = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+        ingest_key_prefix: string;
+      };
+      return new Response(
+        JSON.stringify([{ ...SAMPLE_ROW, ingest_key_prefix: patch.ingest_key_prefix }]),
+        { status: 200 }
+      );
+    },
+    { kvConfig }
+  );
+  assert.equal(syncFail.statusCode, 200);
+  if (syncFail.statusCode === 200) {
+    assert.equal(syncFail.body.edgeSync.status, 'failed');
+    assert.equal(syncFail.body.oldKeyRevoked.status, 'skipped');
+  }
+  assert.equal(deletedOldAfterFailure, false);
+});
+
+test('rotate-key route enforces runtime nodejs, auth gate, no-store, and zero hash exposure', () => {
+  const routeSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/api/domains/[id]/rotate-key/route.ts'),
+    'utf8'
+  );
+  assert.match(routeSource, /export const runtime = 'nodejs'/);
+  assert.match(routeSource, /loadSupabaseDomainConfig/);
+  assert.match(routeSource, /extractBearerToken/);
+  assert.match(routeSource, /authorizeDomainRequest/);
+  assert.match(routeSource, /rotateDomainIngestKey/);
+  assert.match(routeSource, /'Cache-Control': 'no-store'/);
+  assert.equal(/ingest_key_hash/.test(routeSource), false);
+
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/DomainProvisioningPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /rotate-key/);
+  assert.match(panelSource, /Old key revocation:/);
 });

@@ -36,6 +36,7 @@ interface OneTimeKeyReveal {
   value: string;
   notice: string;
   edgeSync?: EdgeSyncStatus;
+  oldKeyRevoked?: EdgeSyncStatus;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +66,7 @@ export function DomainProvisioningPanel() {
   const [copiedKey, setCopiedKey] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
+  const [rotatingDomainId, setRotatingDomainId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -215,6 +217,72 @@ export function DomainProvisioningPanel() {
       window.setTimeout(() => setCopiedKey(false), 1800);
     } catch {
       setCopiedKey(false);
+    }
+  };
+
+  const handleRotateKey = async (target: DomainSummary) => {
+    setError(null);
+    setStatusMessage(null);
+
+    const validated = validateAuthAndOrg();
+    if (!validated) {
+      return;
+    }
+
+    setRotatingDomainId(target.id);
+    try {
+      const response = await fetch(
+        `/api/domains/${encodeURIComponent(target.id)}/rotate-key`,
+        {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${validated.cleanToken}`,
+          },
+          body: JSON.stringify({
+            orgId: validated.cleanOrgId,
+          }),
+        }
+      );
+
+      const data = (await response.json().catch(() => ({}))) as {
+        domain?: DomainSummary;
+        ingestKey?: string;
+        notice?: string;
+        edgeSync?: EdgeSyncStatus;
+        oldKeyRevoked?: EdgeSyncStatus;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setError(data.error ?? `Key rotation failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      if (data.domain) {
+        const updated = data.domain;
+        setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      }
+
+      if (data.ingestKey && data.domain) {
+        setCopiedKey(false);
+        setOneTimeKey({
+          hostname: data.domain.hostname,
+          value: data.ingestKey,
+          notice:
+            data.notice ??
+            'Key rotated. Copy this new ingest key now. Only its SHA-256 hash is stored and it cannot be shown again.',
+          edgeSync: data.edgeSync,
+          oldKeyRevoked: data.oldKeyRevoked,
+        });
+      }
+
+      setStatusMessage(`Rotated ingest key for ${target.hostname}.`);
+    } catch {
+      setError('Network error while rotating domain key.');
+    } finally {
+      setRotatingDomainId(null);
     }
   };
 
@@ -411,6 +479,25 @@ export function DomainProvisioningPanel() {
               )}
             </div>
           )}
+
+          {oneTimeKey.oldKeyRevoked && (
+            <div
+              className={`mt-2 flex flex-wrap items-center gap-2 rounded-[6px] border px-3 py-2 text-xs ${
+                oneTimeKey.oldKeyRevoked.status === 'synced'
+                  ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+                  : oneTimeKey.oldKeyRevoked.status === 'failed'
+                    ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]'
+                    : 'border-[#E5E7EB] bg-[#F4F5F7] text-[#475569]'
+              }`}
+            >
+              <span className="font-mono font-semibold uppercase tracking-wide">
+                Old key revocation: {oneTimeKey.oldKeyRevoked.status}
+              </span>
+              {oneTimeKey.oldKeyRevoked.reason && (
+                <span className="min-w-0 break-words">{oneTimeKey.oldKeyRevoked.reason}</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -426,13 +513,14 @@ export function DomainProvisioningPanel() {
             </p>
           ) : (
             <div className="mt-3 w-full max-w-full overflow-x-auto rounded-[8px] border border-[#E5E7EB]">
-              <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
                 <thead className="bg-[#FAFAFB] text-[#475569]">
                   <tr className="border-b border-[#E5E7EB]">
                     <th className="px-3 py-2 font-medium">Hostname</th>
                     <th className="px-3 py-2 font-medium">Key prefix</th>
                     <th className="px-3 py-2 font-medium">Policy</th>
                     <th className="px-3 py-2 text-right font-medium">Gravity Score</th>
+                    <th className="px-3 py-2 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB] bg-white text-[#0F172A]">
@@ -447,6 +535,20 @@ export function DomainProvisioningPanel() {
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-[#475569]">
                         {item.latestGravityScore === null ? '—' : `${item.latestGravityScore}/100`}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleRotateKey(item)}
+                          disabled={rotatingDomainId === item.id}
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 text-[#475569] ${rotatingDomainId === item.id ? 'animate-spin' : ''}`}
+                            strokeWidth={1.5}
+                          />
+                          <span>{rotatingDomainId === item.id ? 'Rotating...' : 'Rotate key'}</span>
+                        </button>
                       </td>
                     </tr>
                   ))}

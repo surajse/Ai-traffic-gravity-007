@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { parseShareDomain } from './audit-share';
 import { buildSupabaseRestHeaders, loadSupabaseBillingConfig } from './billing-persistence';
 import {
+  deleteDomainKeyHashFromKv,
   loadCloudflareKvConfig,
   syncDomainKeyHashToKv,
   type CloudflareKvConfig,
   type KvSyncResult,
 } from './kv-sync';
-import { INGEST_KEY_PREFIX, hashIngestKey } from './persistence-contracts';
+import { INGEST_KEY_PREFIX, Sha256HexSchema, hashIngestKey } from './persistence-contracts';
 
 export interface SupabaseDomainConfig {
   supabaseUrl: string;
@@ -30,6 +31,12 @@ export const CreateDomainRequestSchema = z.object({
   orgId: OrgIdSchema,
   hostname: z.string().trim().min(1).max(255),
   policyPreset: PolicyPresetSchema.optional().default('visibility'),
+});
+
+export const DomainIdSchema = z.string().uuid();
+
+export const RotateDomainKeyRequestSchema = z.object({
+  orgId: OrgIdSchema,
 });
 
 export const SafeDomainRecordSchema = z.object({
@@ -62,7 +69,7 @@ export interface GeneratedIngestKey {
 
 export type DomainApiResult<T> =
   | { statusCode: 200 | 201; body: T }
-  | { statusCode: 400 | 401 | 403 | 409 | 502 | 503; body: { error: string; blocked?: boolean } };
+  | { statusCode: 400 | 401 | 403 | 404 | 409 | 502 | 503; body: { error: string; blocked?: boolean } };
 
 export type DomainAuthResult =
   | { ok: true; kind: 'admin' }
@@ -443,6 +450,166 @@ export async function listDomainRecords(
     return {
       statusCode: 502,
       body: { error: 'Domain listing request failed.' },
+    };
+  }
+}
+
+const CurrentDomainKeyRowSchema = z.object({
+  id: z.string().uuid(),
+  ingest_key_hash: Sha256HexSchema,
+});
+
+export async function rotateDomainIngestKey(
+  domainId: string,
+  orgId: string,
+  config: SupabaseDomainConfig | null,
+  fetchImpl: typeof fetch = fetch,
+  options?: { kvConfig?: CloudflareKvConfig | null }
+): Promise<
+  DomainApiResult<{
+    domain: PublicDomainRecord;
+    ingestKey: string;
+    notice: string;
+    edgeSync: KvSyncResult;
+    oldKeyRevoked: KvSyncResult;
+  }>
+> {
+  if (!config) {
+    return {
+      statusCode: 503,
+      body: {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for key rotation.',
+        blocked: true,
+      },
+    };
+  }
+
+  const parsedDomainId = DomainIdSchema.safeParse(domainId);
+  const parsedOrgId = OrgIdSchema.safeParse(orgId);
+  if (!parsedDomainId.success || !parsedOrgId.success) {
+    return {
+      statusCode: 400,
+      body: { error: 'Missing or invalid domainId or orgId UUID.' },
+    };
+  }
+
+  const encodedDomainId = encodeURIComponent(parsedDomainId.data);
+  const encodedOrgId = encodeURIComponent(parsedOrgId.data);
+
+  try {
+    // 1. Fetch existing key hash server-side strictly to perform CAS update and KV revocation.
+    const lookupUrl = `${config.supabaseUrl}/rest/v1/domains?select=id,ingest_key_hash&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}&limit=1`;
+    const lookupRes = await fetchImpl(lookupUrl, {
+      method: 'GET',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!lookupRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to load existing domain key metadata.' },
+      };
+    }
+
+    const parsedLookup = z.array(CurrentDomainKeyRowSchema).safeParse(await lookupRes.json());
+    if (!parsedLookup.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Domain lookup response failed schema validation.' },
+      };
+    }
+
+    const existing = parsedLookup.data[0];
+    if (!existing) {
+      return {
+        statusCode: 404,
+        body: { error: 'Domain not found for this organization.' },
+      };
+    }
+
+    const oldKeyHash = existing.ingest_key_hash;
+    const generated = await generateIngestKey();
+
+    // 2. Atomically replace key hash/prefix using CAS filter on old hash and org scope.
+    const patchUrl = `${config.supabaseUrl}/rest/v1/domains?select=${SAFE_DOMAIN_COLUMNS}&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}&ingest_key_hash=eq.${encodeURIComponent(oldKeyHash)}`;
+    const patchRes = await fetchImpl(patchUrl, {
+      method: 'PATCH',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      }),
+      body: JSON.stringify({
+        ingest_key_hash: generated.keyHash,
+        ingest_key_prefix: generated.keyPrefix,
+      }),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!patchRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to rotate domain ingest key.' },
+      };
+    }
+
+    const parsedUpdated = z.array(SafeDomainRecordSchema).safeParse(await patchRes.json());
+    if (!parsedUpdated.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Rotated domain record failed schema validation.' },
+      };
+    }
+
+    const updatedRow = parsedUpdated.data[0];
+    if (!updatedRow) {
+      return {
+        statusCode: 409,
+        body: { error: 'Concurrent key rotation detected; please retry.' },
+      };
+    }
+
+    const updatedDomain = toPublicDomainRecord(updatedRow);
+    const resolvedKvConfig =
+      options && 'kvConfig' in options
+        ? (options.kvConfig ?? null)
+        : loadCloudflareKvConfig();
+
+    // 3. Sync new hash first so edge ingestion continues uninterrupted.
+    const edgeSync = await syncDomainKeyHashToKv(
+      { keyHash: generated.keyHash, domainId: updatedDomain.id },
+      resolvedKvConfig,
+      fetchImpl
+    );
+
+    // 4. Revoke old hash only after the new hash is safely synced (prevents live traffic outage).
+    const oldKeyRevoked: KvSyncResult =
+      edgeSync.status === 'synced'
+        ? await deleteDomainKeyHashFromKv(oldKeyHash, resolvedKvConfig, fetchImpl)
+        : {
+            status: 'skipped',
+            reason:
+              edgeSync.status === 'skipped'
+                ? 'Cloudflare KV sync env vars are not configured.'
+                : 'Skipped old key revocation because new key KV sync did not succeed.',
+          };
+
+    return {
+      statusCode: 200,
+      body: {
+        domain: updatedDomain,
+        ingestKey: generated.rawKey,
+        notice:
+          'Key rotated. Copy this new ingest key now. Only its SHA-256 hash is stored and it cannot be shown again.',
+        edgeSync,
+        oldKeyRevoked,
+      },
+    };
+  } catch {
+    return {
+      statusCode: 502,
+      body: { error: 'Domain key rotation request failed.' },
     };
   }
 }
