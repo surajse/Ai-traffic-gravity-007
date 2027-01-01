@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { Check, Copy, RefreshCw, Send } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
 import { DomainProvisioningPanel } from '@/components/DomainProvisioningPanel';
-import { IntegrationReadinessCard } from '@/components/IntegrationReadinessCard';
+import {
+  IntegrationReadinessCard,
+  type HealthChecks,
+} from '@/components/IntegrationReadinessCard';
 import { applyDodoWebhookTransition, type DodoWebhookEvent } from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 
@@ -17,6 +20,7 @@ export default function SettingsPage() {
   const [testingIngest, setTestingIngest] = useState(false);
   const [ingestResult, setIngestResult] = useState<string | null>(null);
   const [webhookLog, setWebhookLog] = useState<string[]>([]);
+  const [liveChecks, setLiveChecks] = useState<HealthChecks | null>(null);
 
   const snippet = (() => {
     const key = activeDomain.ingestKeyPrefix;
@@ -155,7 +159,7 @@ app.use(gravityExpress({
       title="Settings & Billing"
       breadcrumb={`Domains / ${activeDomain.hostname} / Settings`}
     >
-      <IntegrationReadinessCard />
+      <IntegrationReadinessCard onStatusLoaded={setLiveChecks} />
 
       <div className="mt-6 min-w-0">
         <DomainProvisioningPanel />
@@ -256,8 +260,21 @@ app.use(gravityExpress({
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B]">
               Entitlements attach to <span className="font-mono">{billing.orgId}</span> and sync via
-              verified Standard Webhooks. Live webhook calls stay blocked until{' '}
-              <span className="font-mono">DODO_PAYMENTS_WEBHOOK_KEY</span> is configured.
+              verified Standard Webhooks.{' '}
+              {liveChecks === null ? (
+                <span>
+                  Webhook readiness is reported by{' '}
+                  <span className="font-mono">/api/health</span> above.
+                </span>
+              ) : liveChecks.dodoWebhook && liveChecks.supabase ? (
+                <span>Live Standard Webhooks verification is active.</span>
+              ) : (
+                <span>
+                  Live webhook calls stay blocked until{' '}
+                  <span className="font-mono">DODO_PAYMENTS_WEBHOOK_KEY</span> and Supabase env vars
+                  are configured.
+                </span>
+              )}
             </p>
           </div>
           <div className="text-right">

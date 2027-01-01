@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertCircle, CheckCircle2, MinusCircle, RefreshCw } from 'lucide-react';
 
-interface HealthChecks {
+export interface HealthChecks {
   supabase: boolean;
   cloudflareKv: boolean;
   cloudflareD1: boolean;
@@ -101,17 +101,29 @@ async function fetchControlPlaneHealth(): Promise<FetchHealthOutcome> {
   }
 }
 
-export function IntegrationReadinessCard() {
+export interface IntegrationReadinessCardProps {
+  onStatusLoaded?: (checks: HealthChecks) => void;
+}
+
+export function IntegrationReadinessCard({ onStatusLoaded }: IntegrationReadinessCardProps) {
   const [checks, setChecks] = useState<HealthChecks | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
+  const onStatusLoadedRef = useRef(onStatusLoaded);
+
+  useEffect(() => {
+    onStatusLoadedRef.current = onStatusLoaded;
+  }, [onStatusLoaded]);
 
   const applyOutcome = useCallback((outcome: FetchHealthOutcome) => {
     setChecks(outcome.checks);
     setVersion(outcome.version);
     setError(outcome.error);
     setLoading(false);
+    if (outcome.checks) {
+      onStatusLoadedRef.current?.(outcome.checks);
+    }
   }, []);
 
   const handleRefresh = useCallback(async () => {

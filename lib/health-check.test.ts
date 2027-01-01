@@ -116,6 +116,8 @@ test('IntegrationReadinessCard consumes /api/health, renders all 6 labels, has z
   ]) {
     assert.equal(cardSource.includes(label), true, `Missing check label: ${label}`);
   }
+  assert.match(cardSource, /export interface HealthChecks/);
+  assert.match(cardSource, /onStatusLoaded\?:\s*\(checks:\s*HealthChecks\)\s*=>\s*void/);
   assert.equal(/<input\b/i.test(cardSource), false);
   assert.equal(/localStorage/.test(cardSource), false);
   assert.equal(/sessionStorage/.test(cardSource), false);
@@ -125,5 +127,24 @@ test('IntegrationReadinessCard consumes /api/health, renders all 6 labels, has z
     path.join(process.cwd(), 'app/settings/page.tsx'),
     'utf8'
   );
-  assert.match(settingsSource, /IntegrationReadinessCard/);
+  assert.match(settingsSource, /IntegrationReadinessCard\s+onStatusLoaded=\{setLiveChecks\}/);
+  assert.match(settingsSource, /liveChecks\.dodoWebhook\s*&&\s*liveChecks\.supabase/);
+  assert.equal(
+    settingsSource.includes('Live Standard Webhooks verification is active.'),
+    true
+  );
+  assert.equal(
+    settingsSource.includes('Webhook readiness is reported by'),
+    true
+  );
+  assert.equal(
+    settingsSource.includes('and Supabase env vars'),
+    true
+  );
+  assert.equal(
+    /until\s+\{' '\}\s*<span className="font-mono">DODO_PAYMENTS_WEBHOOK_KEY<\/span>\s+is configured/.test(
+      settingsSource
+    ),
+    false
+  );
 });
