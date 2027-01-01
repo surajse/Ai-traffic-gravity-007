@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useGravity } from '@/lib/store';
 
 type TelemetryRange = '24h' | '7d' | '30d';
 
@@ -80,10 +81,13 @@ function formatHourLabel(hourBucket: string, range: TelemetryRange): string {
 }
 
 export function LiveTelemetryPanel() {
-  const [orgId, setOrgId] = useState('');
+  const { liveSession, setLiveSession } = useGravity();
+  const orgId = liveSession.orgId;
+  const bearerToken = liveSession.bearerToken;
+  const setOrgId = (next: string) => setLiveSession({ orgId: next });
+  const setBearerToken = (next: string) => setLiveSession({ bearerToken: next });
   const [domainId, setDomainId] = useState('');
   const [range, setRange] = useState<TelemetryRange>('24h');
-  const [bearerToken, setBearerToken] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);

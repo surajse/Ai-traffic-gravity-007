@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { AI_BOT_REGISTRY } from '@/lib/bot-registry';
+import { useGravity } from '@/lib/store';
 import type { BotAction, PolicyPresetId } from '@/lib/types';
 
 export interface LoadedDomainPolicy {
@@ -55,9 +56,12 @@ export function PolicySyncPanel({
   botOverrides,
   onPolicyLoaded,
 }: PolicySyncPanelProps) {
-  const [orgId, setOrgId] = useState('');
+  const { liveSession, setLiveSession } = useGravity();
+  const orgId = liveSession.orgId;
+  const bearerToken = liveSession.bearerToken;
+  const setOrgId = (next: string) => setLiveSession({ orgId: next });
+  const setBearerToken = (next: string) => setLiveSession({ bearerToken: next });
   const [domainId, setDomainId] = useState('');
-  const [bearerToken, setBearerToken] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingPolicy, setLoadingPolicy] = useState(false);
   const [error, setError] = useState<string | null>(null);

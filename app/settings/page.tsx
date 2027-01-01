@@ -8,6 +8,7 @@ import {
   IntegrationReadinessCard,
   type HealthChecks,
 } from '@/components/IntegrationReadinessCard';
+import { WorkspaceSessionBar } from '@/components/WorkspaceSessionBar';
 import { applyDodoWebhookTransition, type DodoWebhookEvent } from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 
@@ -160,6 +161,10 @@ app.use(gravityExpress({
       breadcrumb={`Domains / ${activeDomain.hostname} / Settings`}
     >
       <IntegrationReadinessCard onStatusLoaded={setLiveChecks} />
+
+      <div className="mt-6 min-w-0">
+        <WorkspaceSessionBar />
+      </div>
 
       <div className="mt-6 min-w-0">
         <DomainProvisioningPanel />

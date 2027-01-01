@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Download, Search, X, Zap } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
 import { LiveTelemetryPanel } from '@/components/LiveTelemetryPanel';
+import { WorkspaceSessionBar } from '@/components/WorkspaceSessionBar';
 import { useGravity } from '@/lib/store';
 import type { ActorType, BotEngine, RawTelemetryEvent } from '@/lib/types';
 
@@ -229,6 +230,10 @@ export default function TrafficPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="mt-6 min-w-0">
+        <WorkspaceSessionBar />
       </div>
 
       <div className="mt-6 min-w-0">

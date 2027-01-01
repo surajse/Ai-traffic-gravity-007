@@ -1,0 +1,262 @@
+'use client';
+
+import { useState } from 'react';
+import { AlertCircle, Building2, CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { useGravity } from '@/lib/store';
+
+interface DiscoveredOrganization {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+  plan: string;
+  subscriptionStatus: string;
+  currentPeriodEnd: string | null;
+  pastDueEndsAt: string | null;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isDiscoveredOrganization(value: unknown): value is DiscoveredOrganization {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.name === 'string' &&
+    typeof obj.slug === 'string' &&
+    typeof obj.role === 'string' &&
+    typeof obj.plan === 'string' &&
+    typeof obj.subscriptionStatus === 'string'
+  );
+}
+
+export function WorkspaceSessionBar() {
+  const { liveSession, setLiveSession, clearLiveSession } = useGravity();
+  const [discovering, setDiscovering] = useState(false);
+  const [discoveryMode, setDiscoveryMode] = useState<'idle' | 'user' | 'admin'>('idle');
+  const [discoveredOrgs, setDiscoveredOrgs] = useState<DiscoveredOrganization[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const selectedKnownOrg = discoveredOrgs.find(
+    (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
+  );
+  const hasSessionCredentials =
+    liveSession.orgId.trim().length > 0 || liveSession.bearerToken.trim().length > 0;
+
+  const handleDiscoverOrganizations = async () => {
+    setError(null);
+    setStatusMessage(null);
+
+    const cleanToken = liveSession.bearerToken.trim();
+    if (!cleanToken) {
+      setError('Enter a Bearer token (Supabase user JWT or admin token) before discovering organizations.');
+      return;
+    }
+
+    setDiscovering(true);
+    try {
+      const response = await fetch('/api/orgs', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${cleanToken}`,
+        },
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        mode?: unknown;
+        organizations?: unknown;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setDiscoveryMode('idle');
+        setDiscoveredOrgs([]);
+        setError(data.error ?? `Organization discovery failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      if (data.mode === 'admin') {
+        setDiscoveryMode('admin');
+        setDiscoveredOrgs([]);
+        setStatusMessage(
+          'Admin token verified. Tenant lists are withheld in admin mode—enter a target Organization UUID manually.'
+        );
+        return;
+      }
+
+      if (data.mode === 'user' && Array.isArray(data.organizations)) {
+        const parsed = data.organizations.filter(isDiscoveredOrganization);
+        setDiscoveryMode('user');
+        setDiscoveredOrgs(parsed);
+
+        if (parsed.length === 0) {
+          setStatusMessage('Authenticated user has no organization memberships yet.');
+          return;
+        }
+
+        const currentOrgMatches = parsed.some(
+          (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
+        );
+        if (!currentOrgMatches) {
+          setLiveSession({ orgId: parsed[0].id });
+        }
+
+        setStatusMessage(
+          `Connected: discovered ${parsed.length} ${parsed.length === 1 ? 'organization' : 'organizations'} in memory.`
+        );
+        return;
+      }
+
+      setError('Unexpected response payload returned by GET /api/orgs.');
+    } catch {
+      setError('Network error while contacting GET /api/orgs.');
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const handleDisconnect = () => {
+    clearLiveSession();
+    setDiscoveryMode('idle');
+    setDiscoveredOrgs([]);
+    setError(null);
+    setStatusMessage(null);
+  };
+
+  return (
+    <section
+      aria-label="Live workspace session"
+      className="min-w-0 rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+    >
+      <div className="flex flex-col gap-3 border-b border-[#E5E7EB] pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Building2 className="h-4 w-4 shrink-0 text-[#2563EB]" strokeWidth={1.5} />
+            <h2 className="text-sm font-semibold tracking-[-0.015em] text-[#0F172A]">
+              Live workspace session
+            </h2>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+            Authenticate once in React memory across <span className="font-mono">/settings</span>,{' '}
+            <span className="font-mono">/policies</span>, <span className="font-mono">/traffic</span>,
+            and <span className="font-mono">/dashboard</span>. Calls{' '}
+            <span className="font-mono">GET /api/orgs</span> without saving credentials to disk.
+          </p>
+        </div>
+
+        <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] border border-[#E5E7EB] bg-[#F4F5F7] px-2.5 py-1 text-[11px] font-medium text-[#475569]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" strokeWidth={1.5} />
+          <span>Memory-only · No storage</span>
+        </span>
+      </div>
+
+      <div className="mt-4 grid min-w-0 gap-4 md:grid-cols-2">
+        <label className="min-w-0 space-y-1.5">
+          <span className="block text-xs font-medium text-[#0F172A]">
+            Organization UUID{' '}
+            {selectedKnownOrg ? (
+              <span className="font-mono text-[11px] font-normal text-[#059669]">
+                · {selectedKnownOrg.plan} ({selectedKnownOrg.subscriptionStatus})
+              </span>
+            ) : UUID_REGEX.test(liveSession.orgId.trim()) ? (
+              <span className="font-mono text-[11px] font-normal text-[#2563EB]">· active</span>
+            ) : null}
+          </span>
+          <input
+            type="text"
+            name="workspaceOrgId"
+            value={liveSession.orgId}
+            onChange={(e) => setLiveSession({ orgId: e.target.value })}
+            placeholder="11111111-1111-4111-8111-111111111111"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          />
+        </label>
+
+        <label className="min-w-0 space-y-1.5">
+          <span className="block text-xs font-medium text-[#0F172A]">
+            Bearer token (user JWT or admin secret)
+          </span>
+          <input
+            type="password"
+            name="workspaceBearerToken"
+            value={liveSession.bearerToken}
+            onChange={(e) => setLiveSession({ bearerToken: e.target.value })}
+            placeholder="Kept in transient memory only"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+          <button
+            type="button"
+            onClick={handleDiscoverOrganizations}
+            disabled={discovering}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-1 disabled:opacity-60"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span>{discovering ? 'Checking...' : 'Discover Organizations'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDisconnect}
+            disabled={!hasSessionCredentials && discoveryMode === 'idle' && !error && !statusMessage}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#475569] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] disabled:opacity-50"
+          >
+            <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span>Disconnect</span>
+          </button>
+        </div>
+      </div>
+
+      {discoveryMode === 'user' && discoveredOrgs.length > 0 && (
+        <div className="mt-3 min-w-0">
+          <label htmlFor="workspace-discovered-org" className="mb-1 block text-xs font-medium text-[#0F172A]">
+            Discovered organizations ({discoveredOrgs.length})
+          </label>
+          <select
+            id="workspace-discovered-org"
+            value={selectedKnownOrg ? selectedKnownOrg.id : ''}
+            onChange={(e) => setLiveSession({ orgId: e.target.value })}
+            className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          >
+            <option value="">Custom Organization UUID...</option>
+            {discoveredOrgs.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.name} ({org.plan} · {org.subscriptionStatus} · {org.role}) — {org.id}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-3 flex items-start gap-2 rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC2626]" strokeWidth={1.5} />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
+      )}
+
+      {statusMessage && !error && (
+        <div
+          role="status"
+          className="mt-3 flex items-start gap-2 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs text-[#065F46]"
+        >
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+          <span className="min-w-0 break-words">{statusMessage}</span>
+        </div>
+      )}
+    </section>
+  );
+}

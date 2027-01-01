@@ -1060,6 +1060,48 @@ test('GET /api/orgs route and lib/store.tsx memory-only liveSession keep tokens 
   assert.equal(storedStateBlock.includes('bearerToken'), false);
 });
 
+test('WorkspaceSessionBar uses GET /api/orgs with memory-only liveSession across panels and console routes', () => {
+  const barSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/WorkspaceSessionBar.tsx'),
+    'utf8'
+  );
+  assert.match(barSource, /useGravity/);
+  assert.match(barSource, /liveSession/);
+  assert.match(barSource, /setLiveSession/);
+  assert.match(barSource, /clearLiveSession/);
+  assert.match(barSource, /\/api\/orgs/);
+  assert.match(barSource, /cache:\s*'no-store'/);
+  assert.match(barSource, /type="password"/);
+  assert.match(barSource, /role="alert"/);
+  assert.match(barSource, /Discover Organizations/);
+  assert.match(barSource, /Disconnect/);
+  assert.equal(/localStorage/.test(barSource), false);
+  assert.equal(/sessionStorage/.test(barSource), false);
+  assert.equal(/document\.cookie/.test(barSource), false);
+
+  for (const panelFile of [
+    'components/DomainProvisioningPanel.tsx',
+    'components/PolicySyncPanel.tsx',
+    'components/LiveTelemetryPanel.tsx',
+  ]) {
+    const panelSource = fs.readFileSync(path.join(process.cwd(), panelFile), 'utf8');
+    assert.match(panelSource, /useGravity/, `${panelFile} must bind to useGravity()`);
+    assert.match(panelSource, /liveSession/, `${panelFile} must read shared liveSession`);
+    assert.match(panelSource, /setLiveSession/, `${panelFile} must update shared liveSession`);
+  }
+
+  for (const routeFile of [
+    'app/settings/page.tsx',
+    'app/policies/page.tsx',
+    'app/traffic/page.tsx',
+    'app/dashboard/page.tsx',
+  ]) {
+    const pageSource = fs.readFileSync(path.join(process.cwd(), routeFile), 'utf8');
+    assert.match(pageSource, /WorkspaceSessionBar/, `${routeFile} must mount WorkspaceSessionBar`);
+  }
+});
+
+
 
 
 

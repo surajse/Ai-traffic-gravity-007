@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
 import { PolicySyncPanel, type LoadedDomainPolicy } from '@/components/PolicySyncPanel';
+import { WorkspaceSessionBar } from '@/components/WorkspaceSessionBar';
 import { AI_BOT_REGISTRY, buildRobotsSnippet } from '@/lib/bot-registry';
 import { useGravity } from '@/lib/store';
 import type { BotAction, PolicyPresetId } from '@/lib/types';
@@ -276,6 +277,10 @@ export default function PoliciesPage() {
             <code>{previewTab === 'json' ? policyJson : robotsTxt}</code>
           </pre>
         </div>
+      </div>
+
+      <div className="mt-6 min-w-0">
+        <WorkspaceSessionBar />
       </div>
 
       <div className="mt-6 min-w-0">

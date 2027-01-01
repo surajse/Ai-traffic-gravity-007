@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useGravity } from '@/lib/store';
 
 type PolicyPreset = 'visibility' | 'protect_training' | 'monetize_402';
 
@@ -57,10 +58,13 @@ function readPolicyPreset(policy: Record<string, unknown>): string {
 }
 
 export function DomainProvisioningPanel() {
-  const [orgId, setOrgId] = useState('');
+  const { liveSession, setLiveSession } = useGravity();
+  const orgId = liveSession.orgId;
+  const bearerToken = liveSession.bearerToken;
+  const setOrgId = (next: string) => setLiveSession({ orgId: next });
+  const setBearerToken = (next: string) => setLiveSession({ bearerToken: next });
   const [hostname, setHostname] = useState('');
   const [policyPreset, setPolicyPreset] = useState<PolicyPreset>('visibility');
-  const [bearerToken, setBearerToken] = useState('');
   const [domains, setDomains] = useState<DomainSummary[]>([]);
   const [hasLoadedList, setHasLoadedList] = useState(false);
   const [oneTimeKey, setOneTimeKey] = useState<OneTimeKeyReveal | null>(null);
