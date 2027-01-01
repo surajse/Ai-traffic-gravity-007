@@ -58,10 +58,11 @@ export function PolicySyncPanel({
 }: PolicySyncPanelProps) {
   const { liveSession, setLiveSession } = useGravity();
   const orgId = liveSession.orgId;
+  const domainId = liveSession.domainId;
   const bearerToken = liveSession.bearerToken;
   const setOrgId = (next: string) => setLiveSession({ orgId: next });
+  const setDomainId = (next: string) => setLiveSession({ domainId: next });
   const setBearerToken = (next: string) => setLiveSession({ bearerToken: next });
-  const [domainId, setDomainId] = useState('');
   const [saving, setSaving] = useState(false);
   const [loadingPolicy, setLoadingPolicy] = useState(false);
   const [error, setError] = useState<string | null>(null);

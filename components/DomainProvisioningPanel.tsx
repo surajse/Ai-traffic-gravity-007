@@ -131,6 +131,14 @@ export function DomainProvisioningPanel() {
       const rows = Array.isArray(data.domains) ? data.domains : [];
       setDomains(rows);
       setHasLoadedList(true);
+      const discovered = rows.map((row) => ({ id: row.id, hostname: row.hostname }));
+      const matchesActive = rows.some(
+        (row) => row.id.toLowerCase() === liveSession.domainId.trim().toLowerCase()
+      );
+      setLiveSession({
+        discoveredDomains: discovered,
+        ...(matchesActive ? {} : { domainId: rows[0]?.id ?? '' }),
+      });
       setStatusMessage(
         rows.length === 0
           ? 'No domains registered for this organization yet.'
@@ -190,8 +198,13 @@ export function DomainProvisioningPanel() {
 
       if (data.domain) {
         const created = data.domain;
-        setDomains((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+        const nextRows = [created, ...domains.filter((item) => item.id !== created.id)];
+        setDomains(nextRows);
         setHasLoadedList(true);
+        setLiveSession({
+          domainId: created.id,
+          discoveredDomains: nextRows.map((row) => ({ id: row.id, hostname: row.hostname })),
+        });
       }
 
       if (data.ingestKey && data.domain) {
@@ -333,7 +346,14 @@ export function DomainProvisioningPanel() {
         return;
       }
 
-      setDomains((prev) => prev.filter((item) => item.id !== target.id));
+      const remaining = domains.filter((item) => item.id !== target.id);
+      setDomains(remaining);
+      const activeWasRemoved =
+        liveSession.domainId.trim().toLowerCase() === target.id.toLowerCase();
+      setLiveSession({
+        discoveredDomains: remaining.map((row) => ({ id: row.id, hostname: row.hostname })),
+        ...(activeWasRemoved ? { domainId: remaining[0]?.id ?? '' } : {}),
+      });
       setConfirmDeleteDomainId(null);
       if (oneTimeKey && oneTimeKey.hostname === target.hostname) {
         setCopiedKey(false);
@@ -682,7 +702,7 @@ export function DomainProvisioningPanel() {
             </p>
           ) : (
             <div className="mt-3 w-full max-w-full overflow-x-auto rounded-[8px] border border-[#E5E7EB]">
-              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[700px] border-collapse text-left text-xs">
                 <thead className="bg-[#FAFAFB] text-[#475569]">
                   <tr className="border-b border-[#E5E7EB]">
                     <th className="px-3 py-2 font-medium">Hostname</th>
@@ -693,7 +713,10 @@ export function DomainProvisioningPanel() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB] bg-white text-[#0F172A]">
-                  {domains.map((item) => (
+                  {domains.map((item) => {
+                    const isSessionActive =
+                      liveSession.domainId.trim().toLowerCase() === item.id.toLowerCase();
+                    return (
                     <tr key={item.id}>
                       <td className="px-3 py-2 font-mono">{item.hostname}</td>
                       <td className="px-3 py-2 font-mono text-[#475569]">
@@ -721,6 +744,19 @@ export function DomainProvisioningPanel() {
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setLiveSession({ domainId: item.id })}
+                            disabled={isSessionActive}
+                            className={`inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              isSessionActive
+                                ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+                                : 'border-[#E5E7EB] bg-white text-[#2563EB] hover:border-[#BFDBFE] hover:bg-[#EFF6FF]'
+                            }`}
+                          >
+                            {isSessionActive ? 'Active' : 'Use in session'}
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleRotateKey(item)}
@@ -773,7 +809,8 @@ export function DomainProvisioningPanel() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

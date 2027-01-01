@@ -1101,7 +1101,53 @@ test('WorkspaceSessionBar uses GET /api/orgs with memory-only liveSession across
   }
 });
 
+test('Milestone 70 shared memory-only domainId and discoveredDomains sync across WorkspaceSessionBar and console panels', () => {
+  const storeSource = fs.readFileSync(path.join(process.cwd(), 'lib/store.tsx'), 'utf8');
+  assert.match(storeSource, /export interface DiscoveredLiveDomain/);
+  assert.match(storeSource, /domainId:\s*string/);
+  assert.match(storeSource, /discoveredDomains:\s*DiscoveredLiveDomain\[\]/);
+  assert.match(storeSource, /discoveredDomains:\s*Array\.isArray\(next\.discoveredDomains\)/);
 
+  const storedStateBlock = storeSource.match(/interface StoredState \{[\s\S]*?\}/)?.[0] ?? '';
+  assert.equal(storedStateBlock.includes('domainId'), false);
+  assert.equal(storedStateBlock.includes('discoveredDomains'), false);
+  assert.equal(storedStateBlock.includes('liveSession'), false);
+  assert.equal(storedStateBlock.includes('bearerToken'), false);
 
+  const barSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/WorkspaceSessionBar.tsx'),
+    'utf8'
+  );
+  assert.match(barSource, /Load Domains/);
+  assert.match(barSource, /\/api\/domains\?orgId=/);
+  assert.match(barSource, /name="workspaceDomainId"/);
+  assert.match(barSource, /workspace-discovered-domain/);
+  assert.match(barSource, /liveSession\.discoveredDomains/);
+  assert.match(barSource, /liveSession\.domainId/);
+  assert.equal(/localStorage/.test(barSource), false);
+  assert.equal(/sessionStorage/.test(barSource), false);
+  assert.equal(/document\.cookie/.test(barSource), false);
 
+  const domainPanelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/DomainProvisioningPanel.tsx'),
+    'utf8'
+  );
+  assert.match(domainPanelSource, /discoveredDomains/);
+  assert.match(domainPanelSource, /liveSession\.domainId/);
+  assert.match(domainPanelSource, /Use in session/);
+  assert.equal(/localStorage/.test(domainPanelSource), false);
+  assert.equal(/sessionStorage/.test(domainPanelSource), false);
+  assert.equal(/document\.cookie/.test(domainPanelSource), false);
 
+  for (const panelFile of [
+    'components/PolicySyncPanel.tsx',
+    'components/LiveTelemetryPanel.tsx',
+  ]) {
+    const panelSource = fs.readFileSync(path.join(process.cwd(), panelFile), 'utf8');
+    assert.match(panelSource, /const domainId = liveSession\.domainId/);
+    assert.match(panelSource, /setLiveSession\(\{\s*domainId:\s*next\s*\}\)/);
+    assert.equal(/localStorage/.test(panelSource), false);
+    assert.equal(/sessionStorage/.test(panelSource), false);
+    assert.equal(/document\.cookie/.test(panelSource), false);
+  }
+});

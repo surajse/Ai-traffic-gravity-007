@@ -83,10 +83,11 @@ function formatHourLabel(hourBucket: string, range: TelemetryRange): string {
 export function LiveTelemetryPanel() {
   const { liveSession, setLiveSession } = useGravity();
   const orgId = liveSession.orgId;
+  const domainId = liveSession.domainId;
   const bearerToken = liveSession.bearerToken;
   const setOrgId = (next: string) => setLiveSession({ orgId: next });
+  const setDomainId = (next: string) => setLiveSession({ domainId: next });
   const setBearerToken = (next: string) => setLiveSession({ bearerToken: next });
-  const [domainId, setDomainId] = useState('');
   const [range, setRange] = useState<TelemetryRange>('24h');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

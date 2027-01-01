@@ -1,8 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, Building2, CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
-import { useGravity } from '@/lib/store';
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  Globe,
+  KeyRound,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { useGravity, type DiscoveredLiveDomain } from '@/lib/store';
 
 interface DiscoveredOrganization {
   id: string;
@@ -32,9 +40,18 @@ function isDiscoveredOrganization(value: unknown): value is DiscoveredOrganizati
   );
 }
 
+function isDiscoveredDomain(value: unknown): value is DiscoveredLiveDomain {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return typeof obj.id === 'string' && typeof obj.hostname === 'string';
+}
+
 export function WorkspaceSessionBar() {
   const { liveSession, setLiveSession, clearLiveSession } = useGravity();
-  const [discovering, setDiscovering] = useState(false);
+  const [discoveringOrgs, setDiscoveringOrgs] = useState(false);
+  const [loadingDomains, setLoadingDomains] = useState(false);
   const [discoveryMode, setDiscoveryMode] = useState<'idle' | 'user' | 'admin'>('idle');
   const [discoveredOrgs, setDiscoveredOrgs] = useState<DiscoveredOrganization[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +60,15 @@ export function WorkspaceSessionBar() {
   const selectedKnownOrg = discoveredOrgs.find(
     (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
   );
+  const selectedKnownDomain = liveSession.discoveredDomains.find(
+    (dom) => dom.id.toLowerCase() === liveSession.domainId.trim().toLowerCase()
+  );
   const hasSessionCredentials =
-    liveSession.orgId.trim().length > 0 || liveSession.bearerToken.trim().length > 0;
+    liveSession.orgId.trim().length > 0 ||
+    liveSession.domainId.trim().length > 0 ||
+    liveSession.bearerToken.trim().length > 0 ||
+    liveSession.discoveredDomains.length > 0;
+  const busy = discoveringOrgs || loadingDomains;
 
   const handleDiscoverOrganizations = async () => {
     setError(null);
@@ -52,11 +76,13 @@ export function WorkspaceSessionBar() {
 
     const cleanToken = liveSession.bearerToken.trim();
     if (!cleanToken) {
-      setError('Enter a Bearer token (Supabase user JWT or admin token) before discovering organizations.');
+      setError(
+        'Enter a Bearer token (Supabase user JWT or admin token) before discovering organizations.'
+      );
       return;
     }
 
-    setDiscovering(true);
+    setDiscoveringOrgs(true);
     try {
       const response = await fetch('/api/orgs', {
         method: 'GET',
@@ -94,6 +120,7 @@ export function WorkspaceSessionBar() {
         setDiscoveredOrgs(parsed);
 
         if (parsed.length === 0) {
+          setLiveSession({ discoveredDomains: [], domainId: '' });
           setStatusMessage('Authenticated user has no organization memberships yet.');
           return;
         }
@@ -102,7 +129,7 @@ export function WorkspaceSessionBar() {
           (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
         );
         if (!currentOrgMatches) {
-          setLiveSession({ orgId: parsed[0].id });
+          setLiveSession({ orgId: parsed[0].id, domainId: '', discoveredDomains: [] });
         }
 
         setStatusMessage(
@@ -115,7 +142,74 @@ export function WorkspaceSessionBar() {
     } catch {
       setError('Network error while contacting GET /api/orgs.');
     } finally {
-      setDiscovering(false);
+      setDiscoveringOrgs(false);
+    }
+  };
+
+  const handleLoadDomains = async () => {
+    setError(null);
+    setStatusMessage(null);
+
+    const cleanOrgId = liveSession.orgId.trim();
+    const cleanToken = liveSession.bearerToken.trim();
+
+    if (!UUID_REGEX.test(cleanOrgId)) {
+      setError('Enter or select a valid Organization UUID before loading domains.');
+      return;
+    }
+    if (!cleanToken) {
+      setError('Enter a Bearer token (kept in memory only) before loading domains.');
+      return;
+    }
+
+    setLoadingDomains(true);
+    try {
+      const response = await fetch(`/api/domains?orgId=${encodeURIComponent(cleanOrgId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${cleanToken}`,
+        },
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        domains?: unknown;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setError(data.error ?? `Domain discovery failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      if (!Array.isArray(data.domains)) {
+        setError('Unexpected response payload returned by GET /api/domains.');
+        return;
+      }
+
+      const parsedDomains = data.domains
+        .filter(isDiscoveredDomain)
+        .map((dom) => ({ id: dom.id, hostname: dom.hostname }));
+
+      const currentDomainMatches = parsedDomains.some(
+        (dom) => dom.id.toLowerCase() === liveSession.domainId.trim().toLowerCase()
+      );
+      setLiveSession({
+        discoveredDomains: parsedDomains,
+        ...(currentDomainMatches
+          ? {}
+          : { domainId: parsedDomains[0]?.id ?? '' }),
+      });
+
+      setStatusMessage(
+        parsedDomains.length === 0
+          ? 'No domains registered for this organization yet.'
+          : `Loaded ${parsedDomains.length} ${parsedDomains.length === 1 ? 'domain' : 'domains'} into memory.`
+      );
+    } catch {
+      setError('Network error while contacting GET /api/domains.');
+    } finally {
+      setLoadingDomains(false);
     }
   };
 
@@ -144,7 +238,8 @@ export function WorkspaceSessionBar() {
             Authenticate once in React memory across <span className="font-mono">/settings</span>,{' '}
             <span className="font-mono">/policies</span>, <span className="font-mono">/traffic</span>,
             and <span className="font-mono">/dashboard</span>. Calls{' '}
-            <span className="font-mono">GET /api/orgs</span> without saving credentials to disk.
+            <span className="font-mono">GET /api/orgs</span> and{' '}
+            <span className="font-mono">GET /api/domains</span> without saving credentials to disk.
           </p>
         </div>
 
@@ -154,7 +249,7 @@ export function WorkspaceSessionBar() {
         </span>
       </div>
 
-      <div className="mt-4 grid min-w-0 gap-4 md:grid-cols-2">
+      <div className="mt-4 grid min-w-0 gap-4 md:grid-cols-3">
         <label className="min-w-0 space-y-1.5">
           <span className="block text-xs font-medium text-[#0F172A]">
             Organization UUID{' '}
@@ -180,6 +275,29 @@ export function WorkspaceSessionBar() {
 
         <label className="min-w-0 space-y-1.5">
           <span className="block text-xs font-medium text-[#0F172A]">
+            Domain UUID{' '}
+            {selectedKnownDomain ? (
+              <span className="font-mono text-[11px] font-normal text-[#059669]">
+                · {selectedKnownDomain.hostname}
+              </span>
+            ) : UUID_REGEX.test(liveSession.domainId.trim()) ? (
+              <span className="font-mono text-[11px] font-normal text-[#2563EB]">· active</span>
+            ) : null}
+          </span>
+          <input
+            type="text"
+            name="workspaceDomainId"
+            value={liveSession.domainId}
+            onChange={(e) => setLiveSession({ domainId: e.target.value })}
+            placeholder="22222222-2222-4222-8222-222222222222"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          />
+        </label>
+
+        <label className="min-w-0 space-y-1.5">
+          <span className="block text-xs font-medium text-[#0F172A]">
             Bearer token (user JWT or admin secret)
           </span>
           <input
@@ -194,15 +312,25 @@ export function WorkspaceSessionBar() {
           />
         </label>
 
-        <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+        <div className="flex flex-wrap items-center gap-2 md:col-span-3">
           <button
             type="button"
             onClick={handleDiscoverOrganizations}
-            disabled={discovering}
+            disabled={busy}
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-1 disabled:opacity-60"
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-            <span>{discovering ? 'Checking...' : 'Discover Organizations'}</span>
+            <span>{discoveringOrgs ? 'Checking...' : 'Discover Organizations'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLoadDomains}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] disabled:opacity-60"
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" strokeWidth={1.5} />
+            <span>{loadingDomains ? 'Loading Domains...' : 'Load Domains'}</span>
           </button>
 
           <button
@@ -219,19 +347,48 @@ export function WorkspaceSessionBar() {
 
       {discoveryMode === 'user' && discoveredOrgs.length > 0 && (
         <div className="mt-3 min-w-0">
-          <label htmlFor="workspace-discovered-org" className="mb-1 block text-xs font-medium text-[#0F172A]">
+          <label
+            htmlFor="workspace-discovered-org"
+            className="mb-1 block text-xs font-medium text-[#0F172A]"
+          >
             Discovered organizations ({discoveredOrgs.length})
           </label>
           <select
             id="workspace-discovered-org"
             value={selectedKnownOrg ? selectedKnownOrg.id : ''}
-            onChange={(e) => setLiveSession({ orgId: e.target.value })}
+            onChange={(e) =>
+              setLiveSession({ orgId: e.target.value, domainId: '', discoveredDomains: [] })
+            }
             className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
           >
             <option value="">Custom Organization UUID...</option>
             {discoveredOrgs.map((org) => (
               <option key={org.id} value={org.id}>
                 {org.name} ({org.plan} · {org.subscriptionStatus} · {org.role}) — {org.id}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {liveSession.discoveredDomains.length > 0 && (
+        <div className="mt-3 min-w-0">
+          <label
+            htmlFor="workspace-discovered-domain"
+            className="mb-1 block text-xs font-medium text-[#0F172A]"
+          >
+            Discovered domains ({liveSession.discoveredDomains.length})
+          </label>
+          <select
+            id="workspace-discovered-domain"
+            value={selectedKnownDomain ? selectedKnownDomain.id : ''}
+            onChange={(e) => setLiveSession({ domainId: e.target.value })}
+            className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+          >
+            <option value="">Custom Domain UUID...</option>
+            {liveSession.discoveredDomains.map((dom) => (
+              <option key={dom.id} value={dom.id}>
+                {dom.hostname} — {dom.id}
               </option>
             ))}
           </select>

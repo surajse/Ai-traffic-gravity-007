@@ -45,14 +45,23 @@ const DEFAULT_STATE: StoredState = {
   sampleDataActive: true,
 };
 
+export interface DiscoveredLiveDomain {
+  id: string;
+  hostname: string;
+}
+
 export interface LiveConsoleSession {
   orgId: string;
+  domainId: string;
   bearerToken: string;
+  discoveredDomains: DiscoveredLiveDomain[];
 }
 
 const EMPTY_LIVE_SESSION: LiveConsoleSession = {
   orgId: '',
+  domainId: '',
   bearerToken: '',
+  discoveredDomains: [],
 };
 
 interface GravityContextValue extends StoredState {
@@ -335,7 +344,11 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
   const setLiveSession = useCallback((next: Partial<LiveConsoleSession>) => {
     setLiveSessionState((prev) => ({
       orgId: typeof next.orgId === 'string' ? next.orgId : prev.orgId,
+      domainId: typeof next.domainId === 'string' ? next.domainId : prev.domainId,
       bearerToken: typeof next.bearerToken === 'string' ? next.bearerToken : prev.bearerToken,
+      discoveredDomains: Array.isArray(next.discoveredDomains)
+        ? next.discoveredDomains
+        : prev.discoveredDomains,
     }));
   }, []);
 
