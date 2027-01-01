@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Copy, RefreshCw, Send } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
 import { DomainProvisioningPanel } from '@/components/DomainProvisioningPanel';
+import { IntegrationReadinessCard } from '@/components/IntegrationReadinessCard';
 import { applyDodoWebhookTransition, type DodoWebhookEvent } from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 
@@ -154,7 +155,11 @@ app.use(gravityExpress({
       title="Settings & Billing"
       breadcrumb={`Domains / ${activeDomain.hostname} / Settings`}
     >
-      <DomainProvisioningPanel />
+      <IntegrationReadinessCard />
+
+      <div className="mt-6 min-w-0">
+        <DomainProvisioningPanel />
+      </div>
 
       {/* SDK Install Card */}
       <section className="mt-6 rounded-[12px] border border-[#E5E7EB] bg-white p-6">

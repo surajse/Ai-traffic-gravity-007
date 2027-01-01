@@ -98,3 +98,32 @@ test('GET /api/health route enforces runtime nodejs and Cache-Control: no-store'
   assert.match(routeSource, /'Cache-Control': 'no-store'/);
   assert.equal(/process\.env/.test(routeSource), false);
 });
+
+test('IntegrationReadinessCard consumes /api/health, renders all 6 labels, has zero inputs/storage, and mounts on /settings', () => {
+  const cardSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/IntegrationReadinessCard.tsx'),
+    'utf8'
+  );
+  assert.match(cardSource, /fetch\('\/api\/health'/);
+  assert.match(cardSource, /cache:\s*'no-store'/);
+  for (const label of [
+    'Supabase RLS',
+    'Cloudflare KV Sync',
+    'Cloudflare D1 Telemetry',
+    'Domains Admin Auth',
+    'Gemini (gemini-helium)',
+    'Dodo Webhook',
+  ]) {
+    assert.equal(cardSource.includes(label), true, `Missing check label: ${label}`);
+  }
+  assert.equal(/<input\b/i.test(cardSource), false);
+  assert.equal(/localStorage/.test(cardSource), false);
+  assert.equal(/sessionStorage/.test(cardSource), false);
+  assert.equal(/document\.cookie/.test(cardSource), false);
+
+  const settingsSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/settings/page.tsx'),
+    'utf8'
+  );
+  assert.match(settingsSource, /IntegrationReadinessCard/);
+});
