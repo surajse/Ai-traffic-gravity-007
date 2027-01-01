@@ -51,6 +51,23 @@ Request:
 Accepts up to 100 crawler or AI-referral events per batch. Requires X-Gravity-Key header prefixed with atg_live_.
 Compacts events into hourly D1-compatible rollup keys and returns 202 Accepted.
 
+## GET /api/health
+Returns zero-secret boolean readiness flags (supabase, cloudflareKv, cloudflareD1, domainsAdminAuth, gemini, dodoWebhook) with Cache-Control: no-store. Never exposes env values, URLs, or account IDs.
+
+## POST / GET /api/domains
+Self-serve tenant domain registration and listing backed by Supabase Postgres RLS (Cache-Control: no-store; fail-closed 401 unauthenticated, 403 non-member/non-admin write, 503 unconfigured). POST mints a one-time atg_live_ ingest key (only its 64-char SHA-256 hash is persisted) and syncs keyhash:<sha256> -> <domainId> to Cloudflare Workers KV.
+
+## PATCH / DELETE /api/domains/[id] & POST /api/domains/[id]/rotate-key
+- PATCH /api/domains/[id]: Updates default edge preset (visibility, protect_training, monetize_402) and optional botOverrides restricted to the 16 verified bot IDs (allow, markdown, rate_limit, charge_402, block).
+- DELETE /api/domains/[id]: Enforces (id, org_id) ownership and revokes keyhash:<sha256> from Cloudflare Workers KV.
+- POST /api/domains/[id]/rotate-key: Mints a replacement atg_live_ key, syncs the new KV hash before revoking the old hash, and returns the new secret once.
+
+## GET /api/telemetry
+Queries parameterized Cloudflare D1 hourly_ai_traffic rollups for a verified tenant domain (orgId, domainId, range 24h | 7d | 30d, capped at 500 rows) with Cache-Control: no-store and fail-closed 401 / 403 / 404 / 503 guards.
+
+## GET /audit/[domain]
+Shareable SSR deterministic Gravity Audit report (noindex, nofollow by default, strict domain/SSRF validation) featuring a live CSP-sandboxed /api/badge/[domain] SVG preview and 1-click embed snippets.
+
 ## POST /api/generate-fixes
 Calls gemini-helium server-side via the Interactions API (store: false) to draft structured llms.txt, robots.txt, and JSON-LD artifacts.
 
@@ -65,7 +82,8 @@ Preserves paid access during subscription.past_due grace periods and ignores dup
 
 - Zero cookies and zero raw visitor IP addresses stored in crawler telemetry.
 - Strict SSRF guard in /api/audit blocks 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, ::1, and fc00::/7 after DNS resolution.
-- API keys use the atg_live_ prefix and are intended to be stored only as SHA-256 hashes server-side.
+- API keys use the atg_live_ prefix and are persisted only as SHA-256 hashes server-side, synced to Edge KV as keyhash:<sha256> and revoked on rotation or domain deletion.
+- Mutating and authenticated control plane routes (/api/health, /api/domains, /api/telemetry, /api/webhooks/dodo) enforce Cache-Control: no-store and fail-closed auth.
 - Client SDK runs strictly asynchronously (waitUntil / after()) with fail-open guarantees.`,
   },
 ];
@@ -91,7 +109,7 @@ export default function DocsPage() {
       <MarketingNav />
 
       <main className="mx-auto grid max-w-[1200px] grid-cols-1 gap-8 px-6 py-14 lg:grid-cols-4">
-        <aside className="space-y-1 lg:col-span-1">
+        <aside className="min-w-0 space-y-1 lg:col-span-1">
           <p className="px-3 pb-2 text-xs font-medium text-[#64748B]">Documentation</p>
           {DOC_SECTIONS.map((section) => (
             <button
@@ -109,7 +127,7 @@ export default function DocsPage() {
           ))}
         </aside>
 
-        <article className="rounded-[12px] border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-3">
+        <article className="min-w-0 rounded-[12px] border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-3">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
               {active.title}

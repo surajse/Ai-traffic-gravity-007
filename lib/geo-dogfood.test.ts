@@ -131,3 +131,29 @@ test('SECURITY.md and public/.well-known/security.txt satisfy RFC 9116 and list 
   assert.match(securityMd, /SVG CSP Sandbox/i);
 });
 
+test('docs page, /docs.md, and /llms-full.txt document v1.1 API endpoints and /audit/[domain] cleanly', () => {
+  const llmsFull = buildLlmsFullTxt('https://aitrafficgravity.com');
+  const docsMd = buildDocsMarkdown('https://aitrafficgravity.com');
+  const docsPage = fs.readFileSync(path.join(process.cwd(), 'app/docs/page.tsx'), 'utf8');
+
+  for (const [label, content] of [
+    ['/llms-full.txt', llmsFull],
+    ['/docs.md', docsMd],
+    ['app/docs/page.tsx', docsPage],
+  ] as const) {
+    for (const token of [
+      '/api/health',
+      '/api/domains',
+      '/rotate-key',
+      '/api/telemetry',
+      '/audit/',
+      'gemini-helium',
+      'Cache-Control: no-store',
+    ]) {
+      assert.equal(content.includes(token), true, `Expected ${label} to document "${token}"`);
+    }
+    assert.equal(content.includes('TODO'), false, `Unexpected TODO placeholder in ${label}`);
+    assert.equal(content.includes('REPLACE_WITH_'), false, `Unexpected REPLACE_WITH_ placeholder in ${label}`);
+  }
+});
+
