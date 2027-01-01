@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 
@@ -67,6 +68,12 @@ export function DomainProvisioningPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [rotatingDomainId, setRotatingDomainId] = useState<string | null>(null);
+  const [confirmDeleteDomainId, setConfirmDeleteDomainId] = useState<string | null>(null);
+  const [deletingDomainId, setDeletingDomainId] = useState<string | null>(null);
+  const [deletionNotice, setDeletionNotice] = useState<{
+    hostname: string;
+    edgeKeyRevoked: EdgeSyncStatus;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -286,6 +293,61 @@ export function DomainProvisioningPanel() {
     }
   };
 
+  const handleDeleteDomain = async (target: DomainSummary) => {
+    setError(null);
+    setStatusMessage(null);
+    setDeletionNotice(null);
+
+    const validated = validateAuthAndOrg();
+    if (!validated) {
+      return;
+    }
+
+    setDeletingDomainId(target.id);
+    try {
+      const response = await fetch(
+        `/api/domains/${encodeURIComponent(target.id)}?orgId=${encodeURIComponent(validated.cleanOrgId)}`,
+        {
+          method: 'DELETE',
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${validated.cleanToken}`,
+          },
+        }
+      );
+
+      const data = (await response.json().catch(() => ({}))) as {
+        deleted?: boolean;
+        hostname?: string;
+        edgeKeyRevoked?: EdgeSyncStatus;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setError(data.error ?? `Domain deletion failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      setDomains((prev) => prev.filter((item) => item.id !== target.id));
+      setConfirmDeleteDomainId(null);
+      if (oneTimeKey && oneTimeKey.hostname === target.hostname) {
+        setCopiedKey(false);
+        setOneTimeKey(null);
+      }
+
+      const revokedStatus: EdgeSyncStatus = data.edgeKeyRevoked ?? { status: 'skipped' };
+      setDeletionNotice({
+        hostname: data.hostname ?? target.hostname,
+        edgeKeyRevoked: revokedStatus,
+      });
+      setStatusMessage(`Removed ${data.hostname ?? target.hostname} from this organization.`);
+    } catch {
+      setError('Network error while deleting domain via /api/domains.');
+    } finally {
+      setDeletingDomainId(null);
+    }
+  };
+
   const handleDismissKey = () => {
     setCopiedKey(false);
     setOneTimeKey(null);
@@ -419,6 +481,38 @@ export function DomainProvisioningPanel() {
         </p>
       )}
 
+      {deletionNotice && !error && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-3.5 py-2.5 text-xs ${
+            deletionNotice.edgeKeyRevoked.status === 'synced'
+              ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+              : deletionNotice.edgeKeyRevoked.status === 'failed'
+                ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]'
+                : 'border-[#E5E7EB] bg-[#F4F5F7] text-[#475569]'
+          }`}
+        >
+          <div className="min-w-0 flex flex-wrap items-center gap-2">
+            <span className="font-mono font-semibold uppercase tracking-wide">
+              Edge KV key revocation ({deletionNotice.hostname}):{' '}
+              {deletionNotice.edgeKeyRevoked.status}
+            </span>
+            {deletionNotice.edgeKeyRevoked.reason && (
+              <span className="min-w-0 break-words">{deletionNotice.edgeKeyRevoked.reason}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeletionNotice(null)}
+            aria-label="Dismiss removal notice"
+            className="inline-flex shrink-0 items-center rounded-[4px] p-0.5 text-current opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+      )}
+
       {oneTimeKey && (
         <div
           role="status"
@@ -537,18 +631,57 @@ export function DomainProvisioningPanel() {
                         {item.latestGravityScore === null ? '—' : `${item.latestGravityScore}/100`}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRotateKey(item)}
-                          disabled={rotatingDomainId === item.id}
-                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] disabled:opacity-60"
-                        >
-                          <RefreshCw
-                            className={`h-3 w-3 text-[#475569] ${rotatingDomainId === item.id ? 'animate-spin' : ''}`}
-                            strokeWidth={1.5}
-                          />
-                          <span>{rotatingDomainId === item.id ? 'Rotating...' : 'Rotate key'}</span>
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleRotateKey(item)}
+                            disabled={
+                              rotatingDomainId === item.id || deletingDomainId === item.id
+                            }
+                            className="inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] disabled:opacity-60"
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 text-[#475569] ${rotatingDomainId === item.id ? 'animate-spin' : ''}`}
+                              strokeWidth={1.5}
+                            />
+                            <span>
+                              {rotatingDomainId === item.id ? 'Rotating...' : 'Rotate key'}
+                            </span>
+                          </button>
+
+                          {confirmDeleteDomainId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDomain(item)}
+                                disabled={deletingDomainId === item.id}
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] bg-[#DC2626] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-60"
+                              >
+                                {deletingDomainId === item.id ? 'Removing...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteDomainId(null)}
+                                disabled={deletingDomainId === item.id}
+                                className="inline-flex whitespace-nowrap items-center rounded-[6px] border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] transition-colors hover:bg-[#FAFAFB] hover:text-[#0F172A] disabled:opacity-60"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteDomainId(item.id)}
+                              disabled={
+                                deletingDomainId === item.id || rotatingDomainId === item.id
+                              }
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-[6px] border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#475569] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-60"
+                            >
+                              <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

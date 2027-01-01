@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   authorizeDomainRequest,
   createDomainRecord,
+  deleteDomainWithKvRevocation,
   extractBearerToken,
   generateIngestKey,
   listDomainRecords,
@@ -527,3 +528,200 @@ test('rotate-key route enforces runtime nodejs, auth gate, no-store, and zero ha
   assert.match(panelSource, /rotate-key/);
   assert.match(panelSource, /Old key revocation:/);
 });
+
+test('deleteDomainWithKvRevocation enforces UUIDs, cross-tenant 404, CAS 409, and honest KV revocation', async () => {
+  const existingHash = 'e'.repeat(64);
+  const kvConfig = {
+    accountId: 'a'.repeat(32),
+    namespaceId: 'b'.repeat(32),
+    apiToken: 'cf-mock-tok',
+  };
+
+  const unconfigured = await deleteDomainWithKvRevocation(SAMPLE_DOMAIN_ID, SAMPLE_ORG_ID, null);
+  assert.equal(unconfigured.statusCode, 503);
+
+  const badIds = await deleteDomainWithKvRevocation('bad-id', SAMPLE_ORG_ID, SAMPLE_CONFIG);
+  assert.equal(badIds.statusCode, 400);
+
+  // Cross-tenant or missing domain -> 404, KV DELETE MUST NOT be called.
+  let kvCalledOn404 = false;
+  const notFound = await deleteDomainWithKvRevocation(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input) => {
+      if (String(input).includes('api.cloudflare.com')) {
+        kvCalledOn404 = true;
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    },
+    { kvConfig }
+  );
+  assert.equal(notFound.statusCode, 404);
+  assert.equal(kvCalledOn404, false);
+
+  // CAS DELETE conflict -> 409, KV DELETE MUST NOT be called.
+  let kvCalledOn409 = false;
+  const conflict = await deleteDomainWithKvRevocation(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      if (url.includes('api.cloudflare.com')) {
+        kvCalledOn409 = true;
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if ((init?.method ?? 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              org_id: SAMPLE_ORG_ID,
+              hostname: 'example.com',
+              ingest_key_hash: existingHash,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    },
+    { kvConfig }
+  );
+  assert.equal(conflict.statusCode, 409);
+  assert.equal(kvCalledOn409, false);
+
+  // Happy path: GET -> CAS DELETE -> Cloudflare KV DELETE keyhash:<sha256>.
+  const sequence: Array<{ method: string; url: string }> = [];
+  const deleted = await deleteDomainWithKvRevocation(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      sequence.push({ method, url });
+      if (url.includes('api.cloudflare.com')) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (method === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              org_id: SAMPLE_ORG_ID,
+              hostname: 'example.com',
+              ingest_key_hash: existingHash,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID }]), { status: 200 });
+    },
+    { kvConfig }
+  );
+
+  assert.equal(deleted.statusCode, 200);
+  if (deleted.statusCode !== 200) return;
+
+  assert.equal(deleted.body.deleted, true);
+  assert.equal(deleted.body.domainId, SAMPLE_DOMAIN_ID);
+  assert.equal(deleted.body.orgId, SAMPLE_ORG_ID);
+  assert.equal(deleted.body.hostname, 'example.com');
+  assert.deepEqual(deleted.body.edgeKeyRevoked, { status: 'synced' });
+  assert.equal('ingest_key_hash' in deleted.body, false);
+  assert.equal(JSON.stringify(deleted.body).includes(existingHash), false);
+  assert.deepEqual(
+    sequence.map((entry) => entry.method),
+    ['GET', 'DELETE', 'DELETE']
+  );
+  assert.equal(sequence[1]?.url.includes(`ingest_key_hash=eq.${existingHash}`), true);
+  assert.equal(sequence[2]?.url.endsWith(`/values/keyhash:${existingHash}`), true);
+
+  // Skipped when KV config unset; failed reported honestly without failing Supabase delete.
+  const skipped = await deleteDomainWithKvRevocation(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (_input, init) => {
+      if ((init?.method ?? 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              org_id: SAMPLE_ORG_ID,
+              hostname: 'example.com',
+              ingest_key_hash: existingHash,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID }]), { status: 200 });
+    },
+    { kvConfig: null }
+  );
+  assert.equal(skipped.statusCode, 200);
+  if (skipped.statusCode === 200) {
+    assert.equal(skipped.body.edgeKeyRevoked.status, 'skipped');
+  }
+
+  const kvFailed = await deleteDomainWithKvRevocation(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      if (String(input).includes('api.cloudflare.com')) {
+        return new Response('err', { status: 500 });
+      }
+      if ((init?.method ?? 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              org_id: SAMPLE_ORG_ID,
+              hostname: 'example.com',
+              ingest_key_hash: existingHash,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([{ id: SAMPLE_DOMAIN_ID }]), { status: 200 });
+    },
+    { kvConfig }
+  );
+  assert.equal(kvFailed.statusCode, 200);
+  if (kvFailed.statusCode === 200) {
+    assert.equal(kvFailed.body.edgeKeyRevoked.status, 'failed');
+  }
+});
+
+test('DELETE /api/domains/[id] route enforces runtime nodejs, auth gate, no-store, and inline UI confirmation', () => {
+  const routeSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/api/domains/[id]/route.ts'),
+    'utf8'
+  );
+  assert.match(routeSource, /export const runtime = 'nodejs'/);
+  assert.match(routeSource, /export async function DELETE/);
+  assert.match(routeSource, /loadSupabaseDomainConfig/);
+  assert.match(routeSource, /extractBearerToken/);
+  assert.match(routeSource, /authorizeDomainRequest/);
+  assert.match(routeSource, /deleteDomainWithKvRevocation/);
+  assert.match(routeSource, /'Cache-Control': 'no-store'/);
+  assert.equal(/ingest_key_hash/.test(routeSource), false);
+
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/DomainProvisioningPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /method:\s*'DELETE'/);
+  assert.match(panelSource, /Edge KV key revocation/);
+  assert.match(panelSource, /Confirm/);
+  assert.match(panelSource, /Cancel/);
+  assert.equal(/window\.confirm/.test(panelSource), false);
+  assert.equal(/window\.alert/.test(panelSource), false);
+});
+

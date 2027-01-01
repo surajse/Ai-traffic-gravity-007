@@ -613,3 +613,145 @@ export async function rotateDomainIngestKey(
     };
   }
 }
+
+const DeleteDomainLookupRowSchema = z.object({
+  id: z.string().uuid(),
+  org_id: z.string().uuid(),
+  hostname: z.string().trim().min(1),
+  ingest_key_hash: Sha256HexSchema,
+});
+
+const DeletedDomainIdListSchema = z.array(z.object({ id: z.string().uuid() }));
+
+export async function deleteDomainWithKvRevocation(
+  domainId: string,
+  orgId: string,
+  config: SupabaseDomainConfig | null,
+  fetchImpl: typeof fetch = fetch,
+  options?: { kvConfig?: CloudflareKvConfig | null }
+): Promise<
+  DomainApiResult<{
+    deleted: true;
+    domainId: string;
+    orgId: string;
+    hostname: string;
+    edgeKeyRevoked: KvSyncResult;
+  }>
+> {
+  if (!config) {
+    return {
+      statusCode: 503,
+      body: {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for domain deletion.',
+        blocked: true,
+      },
+    };
+  }
+
+  const parsedDomainId = DomainIdSchema.safeParse(domainId);
+  const parsedOrgId = OrgIdSchema.safeParse(orgId);
+  if (!parsedDomainId.success || !parsedOrgId.success) {
+    return {
+      statusCode: 400,
+      body: { error: 'Missing or invalid domainId or orgId UUID.' },
+    };
+  }
+
+  const encodedDomainId = encodeURIComponent(parsedDomainId.data);
+  const encodedOrgId = encodeURIComponent(parsedOrgId.data);
+
+  try {
+    // 1. Fetch existing key hash server-side strictly for CAS delete and KV revocation.
+    const lookupUrl = `${config.supabaseUrl}/rest/v1/domains?select=id,org_id,hostname,ingest_key_hash&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}&limit=1`;
+    const lookupRes = await fetchImpl(lookupUrl, {
+      method: 'GET',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!lookupRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to load domain metadata for deletion.' },
+      };
+    }
+
+    const parsedLookup = z.array(DeleteDomainLookupRowSchema).safeParse(await lookupRes.json());
+    if (!parsedLookup.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Domain lookup response failed schema validation.' },
+      };
+    }
+
+    const existing = parsedLookup.data[0];
+    if (!existing) {
+      return {
+        statusCode: 404,
+        body: { error: 'Domain not found for this organization.' },
+      };
+    }
+
+    // 2. Delete atomically using CAS filter on id, org_id, and current key hash.
+    const deleteUrl = `${config.supabaseUrl}/rest/v1/domains?select=id&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}&ingest_key_hash=eq.${encodeURIComponent(existing.ingest_key_hash)}`;
+    const deleteRes = await fetchImpl(deleteUrl, {
+      method: 'DELETE',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
+        Prefer: 'return=representation',
+      }),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!deleteRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to delete domain record.' },
+      };
+    }
+
+    const parsedDeleted = DeletedDomainIdListSchema.safeParse(await deleteRes.json());
+    if (!parsedDeleted.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Domain deletion response failed schema validation.' },
+      };
+    }
+
+    if (!parsedDeleted.data[0]) {
+      return {
+        statusCode: 409,
+        body: { error: 'Concurrent domain change detected; please retry deletion.' },
+      };
+    }
+
+    // 3. Revoke the deleted domain's key hash from Cloudflare Workers KV (best-effort, reported honestly).
+    const resolvedKvConfig =
+      options && 'kvConfig' in options
+        ? (options.kvConfig ?? null)
+        : loadCloudflareKvConfig();
+
+    const edgeKeyRevoked = await deleteDomainKeyHashFromKv(
+      existing.ingest_key_hash,
+      resolvedKvConfig,
+      fetchImpl
+    );
+
+    return {
+      statusCode: 200,
+      body: {
+        deleted: true,
+        domainId: existing.id,
+        orgId: existing.org_id,
+        hostname: existing.hostname,
+        edgeKeyRevoked,
+      },
+    };
+  } catch {
+    return {
+      statusCode: 502,
+      body: { error: 'Domain deletion request failed.' },
+    };
+  }
+}
+
