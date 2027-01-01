@@ -259,7 +259,7 @@ test('app/api/telemetry/route.ts enforces runtime nodejs, auth gate, ownership c
   assert.match(source, /503/);
 });
 
-test('components/LiveTelemetryPanel.tsx queries /api/telemetry with memory-only token and is mounted in /dashboard', () => {
+test('components/LiveTelemetryPanel.tsx queries /api/telemetry with memory-only token and is mounted in /dashboard and /traffic', () => {
   const panelSource = fs.readFileSync(
     path.join(process.cwd(), 'components/LiveTelemetryPanel.tsx'),
     'utf8'
@@ -279,5 +279,11 @@ test('components/LiveTelemetryPanel.tsx queries /api/telemetry with memory-only 
     'utf8'
   );
   assert.match(dashboardSource, /LiveTelemetryPanel/);
+
+  const trafficSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/traffic/page.tsx'),
+    'utf8'
+  );
+  assert.match(trafficSource, /LiveTelemetryPanel/);
 });
 
