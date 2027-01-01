@@ -57,6 +57,11 @@ interface GravityContextValue extends StoredState {
   restoreSampleData: () => void;
   applyPolicyPreset: (domainId: string, preset: PolicyPresetId) => void;
   updateBotAction: (domainId: string, botId: string, action: BotAction) => void;
+  hydrateDomainPolicy: (
+    domainId: string,
+    preset: PolicyPresetId,
+    bots: Record<string, BotAction>
+  ) => void;
   rotateApiKey: (domainId: string) => void;
   setBillingState: (next: OrgBillingState) => void;
   commandOpen: boolean;
@@ -273,6 +278,31 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const hydrateDomainPolicy = useCallback(
+    (domainId: string, preset: PolicyPresetId, bots: Record<string, BotAction>) => {
+      const mergedBots: Record<string, BotAction> = {
+        ...buildPresetBotMap(preset),
+        ...bots,
+      };
+      setState((prev) => ({
+        ...prev,
+        domains: prev.domains.map((d) =>
+          d.id === domainId
+            ? {
+                ...d,
+                policy: {
+                  preset,
+                  bots: mergedBots,
+                  updatedAt: new Date().toISOString(),
+                },
+              }
+            : d
+        ),
+      }));
+    },
+    []
+  );
+
   const rotateApiKey = useCallback((domainId: string) => {
     const p1 = Math.random().toString(16).slice(2, 6);
     const p2 = Math.random().toString(16).slice(2, 6);
@@ -319,6 +349,7 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
       restoreSampleData,
       applyPolicyPreset,
       updateBotAction,
+      hydrateDomainPolicy,
       rotateApiKey,
       setBillingState,
       commandOpen,
@@ -337,6 +368,7 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
       restoreSampleData,
       applyPolicyPreset,
       updateBotAction,
+      hydrateDomainPolicy,
       rotateApiKey,
       setBillingState,
       commandOpen,

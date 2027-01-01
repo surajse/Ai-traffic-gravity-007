@@ -1,59 +1,185 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, CloudUpload, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  CloudDownload,
+  CloudUpload,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { AI_BOT_REGISTRY } from '@/lib/bot-registry';
 import type { BotAction, PolicyPresetId } from '@/lib/types';
+
+export interface LoadedDomainPolicy {
+  hostname: string;
+  preset: PolicyPresetId;
+  bots: Record<string, BotAction>;
+}
 
 interface PolicySyncPanelProps {
   policyPreset: PolicyPresetId;
   botOverrides: Record<string, BotAction>;
+  onPolicyLoaded?: (payload: LoadedDomainPolicy) => void;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VALID_PRESETS = new Set<string>(['visibility', 'protect_training', 'monetize_402']);
+const VALID_ACTIONS = new Set<string>(['allow', 'markdown', 'rate_limit', 'charge_402', 'block']);
+const KNOWN_BOT_IDS = new Set<string>(AI_BOT_REGISTRY.map((bot) => bot.id));
 
-export function PolicySyncPanel({ policyPreset, botOverrides }: PolicySyncPanelProps) {
+function isPolicyPresetId(value: unknown): value is PolicyPresetId {
+  return typeof value === 'string' && VALID_PRESETS.has(value);
+}
+
+function isBotAction(value: unknown): value is BotAction {
+  return typeof value === 'string' && VALID_ACTIONS.has(value);
+}
+
+function extractValidatedBots(rawBots: unknown): Record<string, BotAction> {
+  const result: Record<string, BotAction> = {};
+  if (!rawBots || typeof rawBots !== 'object' || Array.isArray(rawBots)) {
+    return result;
+  }
+  for (const [botId, action] of Object.entries(rawBots)) {
+    if (KNOWN_BOT_IDS.has(botId) && isBotAction(action)) {
+      result[botId] = action;
+    }
+  }
+  return result;
+}
+
+export function PolicySyncPanel({
+  policyPreset,
+  botOverrides,
+  onPolicyLoaded,
+}: PolicySyncPanelProps) {
   const [orgId, setOrgId] = useState('');
   const [domainId, setDomainId] = useState('');
   const [bearerToken, setBearerToken] = useState('');
   const [saving, setSaving] = useState(false);
+  const [loadingPolicy, setLoadingPolicy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const overrideCount = Object.keys(botOverrides).length;
+  const busy = saving || loadingPolicy;
+
+  const validateInputs = (actionLabel: string) => {
+    const cleanOrgId = orgId.trim();
+    const cleanDomainId = domainId.trim();
+    const cleanToken = bearerToken.trim();
+
+    if (!UUID_REGEX.test(cleanOrgId)) {
+      setError(`Enter a valid organization UUID before ${actionLabel}.`);
+      return null;
+    }
+    if (!UUID_REGEX.test(cleanDomainId)) {
+      setError(`Enter a valid domain UUID before ${actionLabel}.`);
+      return null;
+    }
+    if (!cleanToken) {
+      setError('Enter a Bearer token (kept in memory only) to authenticate this request.');
+      return null;
+    }
+    return { cleanOrgId, cleanDomainId, cleanToken };
+  };
+
+  const handleLoad = async () => {
+    setError(null);
+    setStatusMessage(null);
+
+    const validated = validateInputs('loading policy');
+    if (!validated) return;
+
+    setLoadingPolicy(true);
+    try {
+      const params = new URLSearchParams({ orgId: validated.cleanOrgId });
+      const response = await fetch(`/api/domains?${params.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${validated.cleanToken}`,
+        },
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        domains?: Array<{
+          id?: unknown;
+          hostname?: unknown;
+          policy?: { preset?: unknown; bots?: unknown } | null;
+        }>;
+      };
+
+      if (!response.ok) {
+        setError(data.error ?? `Policy load failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      if (!Array.isArray(data.domains)) {
+        setError('Domain list response was missing required domains array.');
+        return;
+      }
+
+      const match = data.domains.find(
+        (item) =>
+          typeof item.id === 'string' &&
+          item.id.toLowerCase() === validated.cleanDomainId.toLowerCase()
+      );
+      if (!match) {
+        setError('Domain UUID was not found in this organization.');
+        return;
+      }
+
+      const loadedPreset = match.policy?.preset;
+      if (!isPolicyPresetId(loadedPreset)) {
+        setError('Loaded domain policy is missing a valid preset value.');
+        return;
+      }
+
+      const loadedBots = extractValidatedBots(match.policy?.bots);
+      const hostname = typeof match.hostname === 'string' ? match.hostname : validated.cleanDomainId;
+
+      onPolicyLoaded?.({
+        hostname,
+        preset: loadedPreset,
+        bots: loadedBots,
+      });
+
+      const loadedCount = Object.keys(loadedBots).length;
+      setStatusMessage(
+        `Loaded policy for ${hostname} (${loadedPreset}) with ${loadedCount} bot ${
+          loadedCount === 1 ? 'override' : 'overrides'
+        }.`
+      );
+    } catch {
+      setError('Network error while contacting /api/domains.');
+    } finally {
+      setLoadingPolicy(false);
+    }
+  };
 
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setStatusMessage(null);
 
-    const cleanOrgId = orgId.trim();
-    const cleanDomainId = domainId.trim();
-    const cleanToken = bearerToken.trim();
-
-    if (!UUID_REGEX.test(cleanOrgId)) {
-      setError('Enter a valid organization UUID before syncing policy.');
-      return;
-    }
-    if (!UUID_REGEX.test(cleanDomainId)) {
-      setError('Enter a valid domain UUID before syncing policy.');
-      return;
-    }
-    if (!cleanToken) {
-      setError('Enter a Bearer token (kept in memory only) to authenticate this update.');
-      return;
-    }
+    const validated = validateInputs('syncing policy');
+    if (!validated) return;
 
     setSaving(true);
     try {
-      const response = await fetch(`/api/domains/${encodeURIComponent(cleanDomainId)}`, {
+      const response = await fetch(`/api/domains/${encodeURIComponent(validated.cleanDomainId)}`, {
         method: 'PATCH',
         cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${cleanToken}`,
+          Authorization: `Bearer ${validated.cleanToken}`,
         },
         body: JSON.stringify({
-          orgId: cleanOrgId,
+          orgId: validated.cleanOrgId,
           policyPreset,
           botOverrides,
         }),
@@ -72,7 +198,7 @@ export function PolicySyncPanel({ policyPreset, botOverrides }: PolicySyncPanelP
         return;
       }
 
-      const savedHostname = data.domain?.hostname ?? cleanDomainId;
+      const savedHostname = data.domain?.hostname ?? validated.cleanDomainId;
       const savedPreset = data.domain?.policy?.preset ?? policyPreset;
       const savedBotCount =
         data.domain?.policy?.bots && typeof data.domain.policy.bots === 'object'
@@ -109,10 +235,11 @@ export function PolicySyncPanel({ policyPreset, botOverrides }: PolicySyncPanelP
             <h2 className="text-sm font-semibold text-[#0F172A]">Sync policy to live domain</h2>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-            Push the active preset (<span className="font-mono text-[#0F172A]">{policyPreset}</span>
+            Load saved rules via <span className="font-mono text-[#0F172A]">GET /api/domains</span>{' '}
+            or push the active preset (<span className="font-mono text-[#0F172A]">{policyPreset}</span>
             ) and{' '}
             <span className="font-mono tabular-nums text-[#0F172A]">{overrideCount}</span> per-bot{' '}
-            {overrideCount === 1 ? 'override' : 'overrides'} to Supabase via{' '}
+            {overrideCount === 1 ? 'override' : 'overrides'} via{' '}
             <span className="font-mono text-[#0F172A]">PATCH /api/domains/[id]</span>.
           </p>
         </div>
@@ -184,8 +311,17 @@ export function PolicySyncPanel({ policyPreset, botOverrides }: PolicySyncPanelP
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            disabled={busy}
+            onClick={handleLoad}
+            className="inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:border-[#D1D5DB] hover:bg-[#FAFAFB] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <CloudDownload className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={1.5} />
+            <span>{loadingPolicy ? 'Loading...' : 'Load Live Policy'}</span>
+          </button>
+          <button
             type="submit"
-            disabled={saving}
+            disabled={busy}
             className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <CloudUpload className="h-3.5 w-3.5" strokeWidth={1.5} />

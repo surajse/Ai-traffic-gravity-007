@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
-import { PolicySyncPanel } from '@/components/PolicySyncPanel';
-import { AI_BOT_REGISTRY } from '@/lib/bot-registry';
+import { PolicySyncPanel, type LoadedDomainPolicy } from '@/components/PolicySyncPanel';
+import { AI_BOT_REGISTRY, buildRobotsSnippet } from '@/lib/bot-registry';
 import { useGravity } from '@/lib/store';
 import type { BotAction, PolicyPresetId } from '@/lib/types';
 
@@ -35,8 +35,9 @@ const ACTION_LABELS: Record<BotAction, string> = {
 };
 
 export default function PoliciesPage() {
-  const { activeDomain, applyPolicyPreset, updateBotAction } = useGravity();
-  const [copied, setCopied] = useState(false);
+  const { activeDomain, applyPolicyPreset, updateBotAction, hydrateDomainPolicy } = useGravity();
+  const [copiedTarget, setCopiedTarget] = useState<'json' | 'robots' | null>(null);
+  const [previewTab, setPreviewTab] = useState<'json' | 'robots'>('json');
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const policyJson = useMemo(() => {
@@ -52,20 +53,44 @@ export default function PoliciesPage() {
     );
   }, [activeDomain]);
 
+  const robotsTxt = useMemo(() => {
+    const blocks = AI_BOT_REGISTRY.map((bot) => {
+      const action = activeDomain.policy.bots[bot.id] ?? 'allow';
+      const allow = action !== 'block' && action !== 'charge_402';
+      return buildRobotsSnippet(bot, allow);
+    });
+    return [
+      `# AI Traffic Gravity policy for ${activeDomain.hostname}`,
+      `# Preset: ${activeDomain.policy.preset}`,
+      '',
+      ...blocks.flatMap((block) => [block, '']),
+      `Sitemap: https://${activeDomain.hostname}/sitemap.xml`,
+    ].join('\n');
+  }, [activeDomain]);
+
   const handlePreset = (presetId: PolicyPresetId) => {
     applyPolicyPreset(activeDomain.id, presetId);
     setSavedNote(`Applied "${PRESETS.find((p) => p.id === presetId)?.name}" preset.`);
     setTimeout(() => setSavedNote(null), 2600);
   };
 
-  const handleCopy = async () => {
+  const handleCopy = async (target: 'json' | 'robots') => {
+    const text = target === 'json' ? policyJson : robotsTxt;
     try {
-      await navigator.clipboard.writeText(policyJson);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(text);
+      setCopiedTarget(target);
+      setTimeout(() => setCopiedTarget(null), 1800);
     } catch {
-      setCopied(false);
+      setCopiedTarget(null);
     }
+  };
+
+  const handlePolicyLoaded = (payload: LoadedDomainPolicy) => {
+    hydrateDomainPolicy(activeDomain.id, payload.preset, payload.bots);
+    setSavedNote(
+      `Loaded live policy from ${payload.hostname} (${payload.preset}) into editor.`
+    );
+    setTimeout(() => setSavedNote(null), 3200);
   };
 
   return (
@@ -73,18 +98,32 @@ export default function PoliciesPage() {
       title="Edge Policies"
       breadcrumb={`Domains / ${activeDomain.hostname} / Edge Policies`}
       actions={
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[6px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#FAFAFB]"
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-[#059669]" strokeWidth={1.5} />
-          ) : (
-            <Copy className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={1.5} />
-          )}
-          <span>{copied ? 'Policy JSON Copied' : 'Copy Policy JSON'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleCopy('robots')}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#FAFAFB]"
+          >
+            {copiedTarget === 'robots' ? (
+              <Check className="h-3.5 w-3.5 text-[#059669]" strokeWidth={1.5} />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={1.5} />
+            )}
+            <span>{copiedTarget === 'robots' ? 'robots.txt Copied' : 'Copy robots.txt'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCopy('json')}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#FAFAFB]"
+          >
+            {copiedTarget === 'json' ? (
+              <Check className="h-3.5 w-3.5 text-[#059669]" strokeWidth={1.5} />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={1.5} />
+            )}
+            <span>{copiedTarget === 'json' ? 'Policy JSON Copied' : 'Copy Policy JSON'}</span>
+          </button>
+        </div>
       }
     >
       {savedNote && (
@@ -183,14 +222,58 @@ export default function PoliciesPage() {
           </div>
         </div>
 
-        <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-5">
-          <h2 className="text-sm font-semibold text-[#0F172A]">Worker KV policy preview</h2>
-          <p className="mt-0.5 text-xs text-[#64748B]">
-            Ready to push to Cloudflare Workers KV under key{' '}
-            <span className="font-mono">policy:{activeDomain.id}</span>.
+        <div className="min-w-0 rounded-[12px] border border-[#E5E7EB] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#0F172A]">Policy export preview</h2>
+            <div
+              role="tablist"
+              aria-label="Policy preview format"
+              className="inline-flex rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={previewTab === 'json'}
+                onClick={() => setPreviewTab('json')}
+                className={`rounded-[5px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  previewTab === 'json'
+                    ? 'bg-white text-[#0F172A] shadow-sm'
+                    : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                Policy JSON
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={previewTab === 'robots'}
+                onClick={() => setPreviewTab('robots')}
+                className={`rounded-[5px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  previewTab === 'robots'
+                    ? 'bg-white text-[#0F172A] shadow-sm'
+                    : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                robots.txt
+              </button>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-[#64748B]">
+            {previewTab === 'json' ? (
+              <>
+                Ready to push to Cloudflare Workers KV under key{' '}
+                <span className="font-mono">policy:{activeDomain.id}</span>.
+              </>
+            ) : (
+              <>
+                Generated from <span className="font-mono">buildRobotsSnippet</span> (blocks{' '}
+                <span className="font-mono">block</span> and{' '}
+                <span className="font-mono">charge_402</span>).
+              </>
+            )}
           </p>
           <pre className="mt-4 max-h-[520px] overflow-auto rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 font-mono text-[11.5px] leading-relaxed text-[#1E293B]">
-            <code>{policyJson}</code>
+            <code>{previewTab === 'json' ? policyJson : robotsTxt}</code>
           </pre>
         </div>
       </div>
@@ -199,6 +282,7 @@ export default function PoliciesPage() {
         <PolicySyncPanel
           policyPreset={activeDomain.policy.preset}
           botOverrides={activeDomain.policy.bots}
+          onPolicyLoaded={handlePolicyLoaded}
         />
       </div>
     </ConsoleShell>

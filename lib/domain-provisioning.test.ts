@@ -919,15 +919,19 @@ test('updateDomainPolicyPreset validates botOverrides against AI_BOT_REGISTRY an
   assert.equal('ingest_key_hash' in updated.body.domain, false);
 });
 
-test('PolicySyncPanel uses memory-only password input, clears state, never touches browser storage, and mounts on /policies', () => {
+test('PolicySyncPanel uses memory-only password input, supports round-trip load/save, never touches browser storage, and /policies wires robots.txt + hydrateDomainPolicy', () => {
   const panelSource = fs.readFileSync(
     path.join(process.cwd(), 'components/PolicySyncPanel.tsx'),
     'utf8'
   );
   assert.match(panelSource, /type="password"/);
+  assert.match(panelSource, /method:\s*'GET'/);
+  assert.match(panelSource, /\/api\/domains\?/);
+  assert.match(panelSource, /Load Live Policy/);
   assert.match(panelSource, /method:\s*'PATCH'/);
   assert.match(panelSource, /\/api\/domains\//);
   assert.match(panelSource, /botOverrides/);
+  assert.match(panelSource, /onPolicyLoaded/);
   assert.match(panelSource, /setBearerToken\(''\)/);
   assert.match(panelSource, /setError\(null\)/);
   assert.match(panelSource, /setStatusMessage\(null\)/);
@@ -937,6 +941,12 @@ test('PolicySyncPanel uses memory-only password input, clears state, never touch
 
   const pageSource = fs.readFileSync(path.join(process.cwd(), 'app/policies/page.tsx'), 'utf8');
   assert.match(pageSource, /PolicySyncPanel/);
+  assert.match(pageSource, /hydrateDomainPolicy/);
+  assert.match(pageSource, /buildRobotsSnippet/);
+  assert.match(pageSource, /Copy robots\.txt/);
+
+  const storeSource = fs.readFileSync(path.join(process.cwd(), 'lib/store.tsx'), 'utf8');
+  assert.match(storeSource, /hydrateDomainPolicy/);
 });
 
 
