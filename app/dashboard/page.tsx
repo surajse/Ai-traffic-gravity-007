@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { ArrowRight, RotateCcw, Trash2, Zap } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
+import { LiveTelemetryPanel } from '@/components/LiveTelemetryPanel';
 import { useGravity } from '@/lib/store';
 import {
   SAMPLE_TIME_SERIES_24H,
@@ -360,6 +361,10 @@ export default function DashboardPage() {
           </div>
         </>
       )}
+
+      <div className="mt-6 min-w-0">
+        <LiveTelemetryPanel />
+      </div>
     </ConsoleShell>
   );
 }

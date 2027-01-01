@@ -258,3 +258,26 @@ test('app/api/telemetry/route.ts enforces runtime nodejs, auth gate, ownership c
   assert.match(source, /'Cache-Control': 'no-store'/);
   assert.match(source, /503/);
 });
+
+test('components/LiveTelemetryPanel.tsx queries /api/telemetry with memory-only token and is mounted in /dashboard', () => {
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/LiveTelemetryPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /\/api\/telemetry\?/);
+  assert.match(panelSource, /type="password"/);
+  assert.match(panelSource, /cache:\s*'no-store'/);
+  assert.match(panelSource, /role="alert"/);
+  assert.match(panelSource, /setBearerToken\(''\)/);
+  assert.match(panelSource, /setTelemetry\(null\)/);
+  assert.equal(panelSource.includes('localStorage'), false);
+  assert.equal(panelSource.includes('sessionStorage'), false);
+  assert.equal(panelSource.includes('document.cookie'), false);
+
+  const dashboardSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/dashboard/page.tsx'),
+    'utf8'
+  );
+  assert.match(dashboardSource, /LiveTelemetryPanel/);
+});
+
