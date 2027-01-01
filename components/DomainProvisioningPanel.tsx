@@ -70,6 +70,7 @@ export function DomainProvisioningPanel() {
   const [rotatingDomainId, setRotatingDomainId] = useState<string | null>(null);
   const [confirmDeleteDomainId, setConfirmDeleteDomainId] = useState<string | null>(null);
   const [deletingDomainId, setDeletingDomainId] = useState<string | null>(null);
+  const [updatingPolicyDomainId, setUpdatingPolicyDomainId] = useState<string | null>(null);
   const [deletionNotice, setDeletionNotice] = useState<{
     hostname: string;
     edgeKeyRevoked: EdgeSyncStatus;
@@ -345,6 +346,76 @@ export function DomainProvisioningPanel() {
       setError('Network error while deleting domain via /api/domains.');
     } finally {
       setDeletingDomainId(null);
+    }
+  };
+
+  const handleUpdatePolicy = async (target: DomainSummary, nextPreset: PolicyPreset) => {
+    setError(null);
+    setStatusMessage(null);
+
+    const previousPreset = readPolicyPreset(target.policy) as PolicyPreset;
+    if (previousPreset === nextPreset) {
+      return;
+    }
+
+    const validated = validateAuthAndOrg();
+    if (!validated) {
+      return;
+    }
+
+    const previousPolicy = target.policy;
+    setUpdatingPolicyDomainId(target.id);
+    setDomains((prev) =>
+      prev.map((item) =>
+        item.id === target.id
+          ? { ...item, policy: { ...item.policy, preset: nextPreset } }
+          : item
+      )
+    );
+
+    try {
+      const response = await fetch(`/api/domains/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${validated.cleanToken}`,
+        },
+        body: JSON.stringify({
+          orgId: validated.cleanOrgId,
+          policyPreset: nextPreset,
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        domain?: DomainSummary;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setDomains((prev) =>
+          prev.map((item) =>
+            item.id === target.id ? { ...item, policy: previousPolicy } : item
+          )
+        );
+        setError(data.error ?? `Policy update failed with HTTP ${response.status}.`);
+        return;
+      }
+
+      if (data.domain) {
+        const updated = data.domain;
+        setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      }
+      setStatusMessage(`Updated default policy for ${target.hostname} to ${nextPreset}.`);
+    } catch {
+      setDomains((prev) =>
+        prev.map((item) =>
+          item.id === target.id ? { ...item, policy: previousPolicy } : item
+        )
+      );
+      setError('Network error while updating domain policy via /api/domains.');
+    } finally {
+      setUpdatingPolicyDomainId(null);
     }
   };
 
@@ -624,8 +695,22 @@ export function DomainProvisioningPanel() {
                       <td className="px-3 py-2 font-mono text-[#475569]">
                         {item.ingestKeyPrefix}
                       </td>
-                      <td className="px-3 py-2 font-mono text-[#475569]">
-                        {readPolicyPreset(item.policy)}
+                      <td className="px-3 py-2 text-[#475569]">
+                        <select
+                          aria-label={`Default edge policy for ${item.hostname}`}
+                          value={readPolicyPreset(item.policy)}
+                          disabled={
+                            updatingPolicyDomainId === item.id || deletingDomainId === item.id
+                          }
+                          onChange={(e) =>
+                            handleUpdatePolicy(item, e.target.value as PolicyPreset)
+                          }
+                          className="rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-2 py-1 font-mono text-[11px] text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 disabled:opacity-60"
+                        >
+                          <option value="visibility">visibility</option>
+                          <option value="protect_training">protect_training</option>
+                          <option value="monetize_402">monetize_402</option>
+                        </select>
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-[#475569]">
                         {item.latestGravityScore === null ? '—' : `${item.latestGravityScore}/100`}

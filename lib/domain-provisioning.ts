@@ -39,6 +39,11 @@ export const RotateDomainKeyRequestSchema = z.object({
   orgId: OrgIdSchema,
 });
 
+export const UpdateDomainPolicyRequestSchema = z.object({
+  orgId: OrgIdSchema,
+  policyPreset: PolicyPresetSchema,
+});
+
 export const SafeDomainRecordSchema = z.object({
   id: z.string().uuid(),
   org_id: z.string().uuid(),
@@ -754,4 +759,137 @@ export async function deleteDomainWithKvRevocation(
     };
   }
 }
+
+const CurrentDomainPolicyRowSchema = z.object({
+  id: z.string().uuid(),
+  policy_json: z.record(z.string(), z.unknown()),
+});
+
+export async function updateDomainPolicyPreset(
+  domainId: string,
+  orgId: string,
+  policyPreset: PolicyPreset,
+  config: SupabaseDomainConfig | null,
+  fetchImpl: typeof fetch = fetch
+): Promise<DomainApiResult<{ domain: PublicDomainRecord }>> {
+  if (!config) {
+    return {
+      statusCode: 503,
+      body: {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for policy updates.',
+        blocked: true,
+      },
+    };
+  }
+
+  const parsedDomainId = DomainIdSchema.safeParse(domainId);
+  const parsedOrgId = OrgIdSchema.safeParse(orgId);
+  const parsedPreset = PolicyPresetSchema.safeParse(policyPreset);
+  if (!parsedDomainId.success || !parsedOrgId.success || !parsedPreset.success) {
+    return {
+      statusCode: 400,
+      body: {
+        error:
+          'Invalid domainId UUID, orgId UUID, or policyPreset (expected visibility, protect_training, or monetize_402).',
+      },
+    };
+  }
+
+  const encodedDomainId = encodeURIComponent(parsedDomainId.data);
+  const encodedOrgId = encodeURIComponent(parsedOrgId.data);
+
+  try {
+    // 1. Read current policy_json strictly scoped to (id, org_id) so existing bots overrides are preserved.
+    const lookupUrl = `${config.supabaseUrl}/rest/v1/domains?select=id,policy_json&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}&limit=1`;
+    const lookupRes = await fetchImpl(lookupUrl, {
+      method: 'GET',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!lookupRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to load existing domain policy.' },
+      };
+    }
+
+    const parsedLookup = z.array(CurrentDomainPolicyRowSchema).safeParse(await lookupRes.json());
+    if (!parsedLookup.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Domain policy lookup response failed schema validation.' },
+      };
+    }
+
+    const existing = parsedLookup.data[0];
+    if (!existing) {
+      return {
+        statusCode: 404,
+        body: { error: 'Domain not found for this organization.' },
+      };
+    }
+
+    const existingBots =
+      existing.policy_json.bots && typeof existing.policy_json.bots === 'object'
+        ? existing.policy_json.bots
+        : {};
+    const mergedPolicy: Record<string, unknown> = {
+      ...existing.policy_json,
+      preset: parsedPreset.data,
+      bots: existingBots,
+    };
+
+    // 2. Patch only policy_json returning safe columns (never ingest_key_hash).
+    const patchUrl = `${config.supabaseUrl}/rest/v1/domains?select=${SAFE_DOMAIN_COLUMNS}&id=eq.${encodedDomainId}&org_id=eq.${encodedOrgId}`;
+    const patchRes = await fetchImpl(patchUrl, {
+      method: 'PATCH',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      }),
+      body: JSON.stringify({
+        policy_json: mergedPolicy,
+      }),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!patchRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to update domain policy.' },
+      };
+    }
+
+    const parsedUpdated = z.array(SafeDomainRecordSchema).safeParse(await patchRes.json());
+    if (!parsedUpdated.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Updated domain record failed schema validation.' },
+      };
+    }
+
+    const updatedRow = parsedUpdated.data[0];
+    if (!updatedRow) {
+      return {
+        statusCode: 404,
+        body: { error: 'Domain not found for this organization.' },
+      };
+    }
+
+    return {
+      statusCode: 200,
+      body: {
+        domain: toPublicDomainRecord(updatedRow),
+      },
+    };
+  } catch {
+    return {
+      statusCode: 502,
+      body: { error: 'Domain policy update request failed.' },
+    };
+  }
+}
+
 

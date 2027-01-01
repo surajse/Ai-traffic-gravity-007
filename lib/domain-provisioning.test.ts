@@ -12,6 +12,7 @@ import {
   listDomainRecords,
   loadSupabaseDomainConfig,
   rotateDomainIngestKey,
+  updateDomainPolicyPreset,
   type SupabaseDomainConfig,
 } from './domain-provisioning';
 
@@ -724,4 +725,109 @@ test('DELETE /api/domains/[id] route enforces runtime nodejs, auth gate, no-stor
   assert.equal(/window\.confirm/.test(panelSource), false);
   assert.equal(/window\.alert/.test(panelSource), false);
 });
+
+test('updateDomainPolicyPreset enforces UUIDs, preset validation, 404 isolation, and preserves bots overrides', async () => {
+  const unconfigured = await updateDomainPolicyPreset(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    'protect_training',
+    null
+  );
+  assert.equal(unconfigured.statusCode, 503);
+
+  const badId = await updateDomainPolicyPreset(
+    'bad-id',
+    SAMPLE_ORG_ID,
+    'protect_training',
+    SAMPLE_CONFIG
+  );
+  assert.equal(badId.statusCode, 400);
+
+  // Cross-tenant or missing domain -> 404 without issuing PATCH.
+  let patchedOn404 = false;
+  const notFound = await updateDomainPolicyPreset(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    'monetize_402',
+    SAMPLE_CONFIG,
+    async (_input, init) => {
+      if ((init?.method ?? 'GET') === 'PATCH') {
+        patchedOn404 = true;
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+  );
+  assert.equal(notFound.statusCode, 404);
+  assert.equal(patchedOn404, false);
+
+  // Happy path: preserves existing policy_json.bots overrides and never exposes ingest_key_hash.
+  let capturedPatchUrl = '';
+  let capturedPatchBody = '';
+  const updated = await updateDomainPolicyPreset(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    'monetize_402',
+    SAMPLE_CONFIG,
+    async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              policy_json: {
+                preset: 'visibility',
+                bots: { gptbot: 'block' },
+                customFlag: true,
+              },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      capturedPatchUrl = url;
+      capturedPatchBody = typeof init?.body === 'string' ? init.body : '';
+      const payload = JSON.parse(capturedPatchBody) as { policy_json: Record<string, unknown> };
+      return new Response(
+        JSON.stringify([{ ...SAMPLE_ROW, policy_json: payload.policy_json }]),
+        { status: 200 }
+      );
+    }
+  );
+
+  assert.equal(updated.statusCode, 200);
+  if (updated.statusCode !== 200) return;
+
+  assert.equal(capturedPatchUrl.includes(`id=eq.${SAMPLE_DOMAIN_ID}`), true);
+  assert.equal(capturedPatchUrl.includes(`org_id=eq.${SAMPLE_ORG_ID}`), true);
+  assert.equal(capturedPatchUrl.includes('ingest_key_hash'), false);
+  assert.deepEqual(updated.body.domain.policy, {
+    preset: 'monetize_402',
+    bots: { gptbot: 'block' },
+    customFlag: true,
+  });
+  assert.equal('ingest_key_hash' in updated.body.domain, false);
+});
+
+test('PATCH /api/domains/[id] route enforces auth gate, no-store, and inline policy selector UI', () => {
+  const routeSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/api/domains/[id]/route.ts'),
+    'utf8'
+  );
+  assert.match(routeSource, /export async function PATCH/);
+  assert.match(routeSource, /UpdateDomainPolicyRequestSchema/);
+  assert.match(routeSource, /updateDomainPolicyPreset/);
+  assert.match(routeSource, /'Cache-Control': 'no-store'/);
+  assert.equal(/ingest_key_hash/.test(routeSource), false);
+
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/DomainProvisioningPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /method:\s*'PATCH'/);
+  assert.match(panelSource, /policyPreset:\s*nextPreset/);
+  assert.match(panelSource, /Default edge policy for/);
+});
+
 
