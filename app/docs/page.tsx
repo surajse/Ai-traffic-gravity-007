@@ -54,6 +54,9 @@ Compacts events into hourly D1-compatible rollup keys and returns 202 Accepted.
 ## GET /api/health
 Returns zero-secret boolean readiness flags (supabase, cloudflareKv, cloudflareD1, domainsAdminAuth, gemini, dodoWebhook) with Cache-Control: no-store. Never exposes env values, URLs, or account IDs.
 
+## GET /api/orgs & WorkspaceSessionBar
+Self-serve organization discovery backed by Supabase Auth + org_members + organizations (Cache-Control: no-store; fail-closed 401 unauthenticated, 503 unconfigured). A Supabase user JWT receives { mode: "user", userId, organizations } with sanitized { id, name, slug, role, plan, subscriptionStatus, currentPeriodEnd, pastDueEndsAt } fields (omitting dodo_customer_id, dodo_subscription_id, and flagged_for_review); a DOMAINS_ADMIN_TOKEN caller receives { mode: "admin", organizations: [] } without dumping tenant lists so operators enter a target org UUID manually. WorkspaceSessionBar keeps orgId and bearerToken in a memory-only React session (never persisted to localStorage, sessionStorage, or cookies) across /settings, /policies, /traffic, and /dashboard until Disconnect.
+
 ## POST / GET /api/domains
 Self-serve tenant domain registration and listing backed by Supabase Postgres RLS (Cache-Control: no-store; fail-closed 401 unauthenticated, 403 non-member/non-admin write, 503 unconfigured). POST mints a one-time atg_live_ ingest key (only its 64-char SHA-256 hash is persisted) and syncs keyhash:<sha256> -> <domainId> to Cloudflare Workers KV.
 
@@ -83,7 +86,8 @@ Preserves paid access during subscription.past_due grace periods and ignores dup
 - Zero cookies and zero raw visitor IP addresses stored in crawler telemetry.
 - Strict SSRF guard in /api/audit blocks 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, ::1, and fc00::/7 after DNS resolution.
 - API keys use the atg_live_ prefix and are persisted only as SHA-256 hashes server-side, synced to Edge KV as keyhash:<sha256> and revoked on rotation or domain deletion.
-- Mutating and authenticated control plane routes (/api/health, /api/domains, /api/telemetry, /api/webhooks/dodo) enforce Cache-Control: no-store and fail-closed auth.
+- Mutating and authenticated control plane routes (/api/health, /api/orgs, /api/domains, /api/telemetry, /api/webhooks/dodo) enforce Cache-Control: no-store and fail-closed auth.
+- WorkspaceSessionBar keeps bearer tokens and active orgId strictly in transient React memory across /settings, /policies, /traffic, and /dashboard—zero writes to browser storage or cookies, cleared immediately via Disconnect.
 - Client SDK runs strictly asynchronously (waitUntil / after()) with fail-open guarantees.`,
   },
 ];

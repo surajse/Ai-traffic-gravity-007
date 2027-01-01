@@ -143,6 +143,8 @@ test('docs page, /docs.md, and /llms-full.txt document v1.1 API endpoints and /a
   ] as const) {
     for (const token of [
       '/api/health',
+      '/api/orgs',
+      'WorkspaceSessionBar',
       '/api/domains',
       '/rotate-key',
       '/api/telemetry',
@@ -152,6 +154,7 @@ test('docs page, /docs.md, and /llms-full.txt document v1.1 API endpoints and /a
     ]) {
       assert.equal(content.includes(token), true, `Expected ${label} to document "${token}"`);
     }
+    assert.match(content, /memory-only/i, `Expected ${label} to document memory-only console session`);
     assert.equal(content.includes('TODO'), false, `Unexpected TODO placeholder in ${label}`);
     assert.equal(content.includes('REPLACE_WITH_'), false, `Unexpected REPLACE_WITH_ placeholder in ${label}`);
   }
