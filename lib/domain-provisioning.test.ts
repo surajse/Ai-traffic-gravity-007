@@ -12,6 +12,7 @@ import {
   listDomainRecords,
   loadSupabaseDomainConfig,
   rotateDomainIngestKey,
+  UpdateDomainPolicyRequestSchema,
   updateDomainPolicyPreset,
   type SupabaseDomainConfig,
 } from './domain-provisioning';
@@ -829,5 +830,114 @@ test('PATCH /api/domains/[id] route enforces auth gate, no-store, and inline pol
   assert.match(panelSource, /policyPreset:\s*nextPreset/);
   assert.match(panelSource, /Default edge policy for/);
 });
+
+test('updateDomainPolicyPreset validates botOverrides against AI_BOT_REGISTRY and merges cleanly', async () => {
+  // Backwards-compatible request without botOverrides still parses cleanly.
+  const baseParsed = UpdateDomainPolicyRequestSchema.safeParse({
+    orgId: SAMPLE_ORG_ID,
+    policyPreset: 'visibility',
+  });
+  assert.equal(baseParsed.success, true);
+
+  // Unknown bot ID rejected by schema and by updateDomainPolicyPreset (400 without fetch).
+  const badBotParsed = UpdateDomainPolicyRequestSchema.safeParse({
+    orgId: SAMPLE_ORG_ID,
+    policyPreset: 'protect_training',
+    botOverrides: { 'fake-scraper-bot': 'block' },
+  });
+  assert.equal(badBotParsed.success, false);
+
+  let fetchedOnBadBot = false;
+  const badBotRes = await updateDomainPolicyPreset(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    'protect_training',
+    SAMPLE_CONFIG,
+    async () => {
+      fetchedOnBadBot = true;
+      return new Response('[]', { status: 200 });
+    },
+    { 'fake-scraper-bot': 'block' }
+  );
+  assert.equal(badBotRes.statusCode, 400);
+  assert.equal(fetchedOnBadBot, false);
+
+  // Invalid BotAction rejected cleanly by schema.
+  const badActionParsed = UpdateDomainPolicyRequestSchema.safeParse({
+    orgId: SAMPLE_ORG_ID,
+    policyPreset: 'monetize_402',
+    botOverrides: { gptbot: 'explode' },
+  });
+  assert.equal(badActionParsed.success, false);
+
+  // Valid botOverrides merge into existing policy_json.bots while preserving unknown metadata keys.
+  const updated = await updateDomainPolicyPreset(
+    SAMPLE_DOMAIN_ID,
+    SAMPLE_ORG_ID,
+    'monetize_402',
+    SAMPLE_CONFIG,
+    async (_input, init) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: SAMPLE_DOMAIN_ID,
+              policy_json: {
+                preset: 'visibility',
+                bots: { claudebot: 'allow', gptbot: 'allow' },
+                customFlag: true,
+              },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      const payload = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+        policy_json: Record<string, unknown>;
+      };
+      return new Response(
+        JSON.stringify([{ ...SAMPLE_ROW, policy_json: payload.policy_json }]),
+        { status: 200 }
+      );
+    },
+    { gptbot: 'charge_402', 'oai-searchbot': 'markdown' }
+  );
+
+  assert.equal(updated.statusCode, 200);
+  if (updated.statusCode !== 200) return;
+
+  assert.deepEqual(updated.body.domain.policy, {
+    preset: 'monetize_402',
+    bots: {
+      claudebot: 'allow',
+      gptbot: 'charge_402',
+      'oai-searchbot': 'markdown',
+    },
+    customFlag: true,
+  });
+  assert.equal('ingest_key_hash' in updated.body.domain, false);
+});
+
+test('PolicySyncPanel uses memory-only password input, clears state, never touches browser storage, and mounts on /policies', () => {
+  const panelSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/PolicySyncPanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSource, /type="password"/);
+  assert.match(panelSource, /method:\s*'PATCH'/);
+  assert.match(panelSource, /\/api\/domains\//);
+  assert.match(panelSource, /botOverrides/);
+  assert.match(panelSource, /setBearerToken\(''\)/);
+  assert.match(panelSource, /setError\(null\)/);
+  assert.match(panelSource, /setStatusMessage\(null\)/);
+  assert.equal(/localStorage/.test(panelSource), false);
+  assert.equal(/sessionStorage/.test(panelSource), false);
+  assert.equal(/document\.cookie/.test(panelSource), false);
+
+  const pageSource = fs.readFileSync(path.join(process.cwd(), 'app/policies/page.tsx'), 'utf8');
+  assert.match(pageSource, /PolicySyncPanel/);
+});
+
 
 

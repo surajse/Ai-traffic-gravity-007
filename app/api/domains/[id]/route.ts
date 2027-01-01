@@ -106,10 +106,12 @@ export async function PATCH(
 
   const parsedBody = UpdateDomainPolicyRequestSchema.safeParse(rawJson);
   if (!parsedBody.success) {
+    const firstIssue = parsedBody.error.issues[0]?.message;
     return noStoreJson(
       {
-        error:
-          'Invalid orgId UUID or policyPreset (expected visibility, protect_training, or monetize_402).',
+        error: firstIssue
+          ? `Invalid policy update payload: ${firstIssue}`
+          : 'Invalid orgId UUID, policyPreset (expected visibility, protect_training, or monetize_402), or botOverrides.',
       },
       400
     );
@@ -129,7 +131,9 @@ export async function PATCH(
     parsedDomainId.data,
     parsedBody.data.orgId,
     parsedBody.data.policyPreset,
-    config
+    config,
+    fetch,
+    parsedBody.data.botOverrides
   );
   return noStoreJson(result.body, result.statusCode);
 }

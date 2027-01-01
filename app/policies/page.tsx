@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
+import { PolicySyncPanel } from '@/components/PolicySyncPanel';
 import { AI_BOT_REGISTRY } from '@/lib/bot-registry';
 import { useGravity } from '@/lib/store';
 import type { BotAction, PolicyPresetId } from '@/lib/types';
@@ -192,6 +193,13 @@ export default function PoliciesPage() {
             <code>{policyJson}</code>
           </pre>
         </div>
+      </div>
+
+      <div className="mt-6 min-w-0">
+        <PolicySyncPanel
+          policyPreset={activeDomain.policy.preset}
+          botOverrides={activeDomain.policy.bots}
+        />
       </div>
     </ConsoleShell>
   );

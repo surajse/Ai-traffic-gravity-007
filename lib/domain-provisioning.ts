@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { parseShareDomain } from './audit-share';
 import { buildSupabaseRestHeaders, loadSupabaseBillingConfig } from './billing-persistence';
+import { AI_BOT_REGISTRY } from './bot-registry';
 import {
   deleteDomainKeyHashFromKv,
   loadCloudflareKvConfig,
@@ -10,6 +11,7 @@ import {
   type KvSyncResult,
 } from './kv-sync';
 import { INGEST_KEY_PREFIX, Sha256HexSchema, hashIngestKey } from './persistence-contracts';
+import type { BotAction } from './types';
 
 export interface SupabaseDomainConfig {
   supabaseUrl: string;
@@ -39,9 +41,34 @@ export const RotateDomainKeyRequestSchema = z.object({
   orgId: OrgIdSchema,
 });
 
+const KNOWN_BOT_IDS = new Set<string>(AI_BOT_REGISTRY.map((bot) => bot.id));
+
+export const BotActionSchema = z.enum([
+  'allow',
+  'markdown',
+  'rate_limit',
+  'charge_402',
+  'block',
+]);
+
+export const BotOverridesSchema = z
+  .record(z.string(), BotActionSchema)
+  .superRefine((overrides, ctx) => {
+    for (const botId of Object.keys(overrides)) {
+      if (!KNOWN_BOT_IDS.has(botId)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Unknown AI bot id: ${botId}`,
+          path: [botId],
+        });
+      }
+    }
+  });
+
 export const UpdateDomainPolicyRequestSchema = z.object({
   orgId: OrgIdSchema,
   policyPreset: PolicyPresetSchema,
+  botOverrides: BotOverridesSchema.optional(),
 });
 
 export const SafeDomainRecordSchema = z.object({
@@ -770,7 +797,8 @@ export async function updateDomainPolicyPreset(
   orgId: string,
   policyPreset: PolicyPreset,
   config: SupabaseDomainConfig | null,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  botOverrides?: Record<string, BotAction>
 ): Promise<DomainApiResult<{ domain: PublicDomainRecord }>> {
   if (!config) {
     return {
@@ -786,12 +814,23 @@ export async function updateDomainPolicyPreset(
   const parsedDomainId = DomainIdSchema.safeParse(domainId);
   const parsedOrgId = OrgIdSchema.safeParse(orgId);
   const parsedPreset = PolicyPresetSchema.safeParse(policyPreset);
+  const parsedBotOverrides =
+    botOverrides === undefined ? null : BotOverridesSchema.safeParse(botOverrides);
   if (!parsedDomainId.success || !parsedOrgId.success || !parsedPreset.success) {
     return {
       statusCode: 400,
       body: {
         error:
           'Invalid domainId UUID, orgId UUID, or policyPreset (expected visibility, protect_training, or monetize_402).',
+      },
+    };
+  }
+  if (parsedBotOverrides && !parsedBotOverrides.success) {
+    const detail = parsedBotOverrides.error.issues[0]?.message ?? 'Invalid botOverrides payload.';
+    return {
+      statusCode: 400,
+      body: {
+        error: `Invalid botOverrides: ${detail}`,
       },
     };
   }
@@ -831,14 +870,24 @@ export async function updateDomainPolicyPreset(
       };
     }
 
-    const existingBots =
-      existing.policy_json.bots && typeof existing.policy_json.bots === 'object'
-        ? existing.policy_json.bots
-        : {};
+    const existingBotsRaw = existing.policy_json.bots;
+    const mergedBots: Record<string, unknown> = {};
+    if (existingBotsRaw && typeof existingBotsRaw === 'object' && !Array.isArray(existingBotsRaw)) {
+      for (const [key, value] of Object.entries(existingBotsRaw)) {
+        if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+          mergedBots[key] = value;
+        }
+      }
+    }
+    if (parsedBotOverrides?.success) {
+      for (const [botId, action] of Object.entries(parsedBotOverrides.data)) {
+        mergedBots[botId] = action;
+      }
+    }
     const mergedPolicy: Record<string, unknown> = {
       ...existing.policy_json,
       preset: parsedPreset.data,
-      bots: existingBots,
+      bots: mergedBots,
     };
 
     // 2. Patch only policy_json returning safe columns (never ingest_key_hash).
