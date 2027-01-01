@@ -22,7 +22,7 @@ Add these in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
 - `R2_ACCESS_KEY_ID` — R2 S3-compatible access key ID
 - `R2_SECRET_ACCESS_KEY` — R2 S3-compatible secret access key
 
-`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, all 77 unit/RLS/billing/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
+`.github/workflows/ci.yml` runs automatically on every push and PR to `main` on Node.js `20` using `bun install --frozen-lockfile` (matching `bun.lock`) and enforces `npm run typecheck`, ESLint `--max-warnings 0`, static hygiene check, `npm run build:packages`, all 112 unit/RLS/billing/domain/KV/D1/SDK/MCP/CLI/packaging/cache/badge tests via `npm test`, CLI & MCP `stdio` subprocess smoke checks, and `npm run build`.
 
 ---
 
@@ -101,6 +101,11 @@ Set these server-side environment variables in your host (never prefix with `NEX
 - `SUPABASE_SERVICE_ROLE_KEY` — server-only Supabase secret key used strictly on the server (supports both legacy `service_role` JWTs via `apikey` + `Authorization: Bearer` and modern `sb_secret_...` keys via `apikey` only)
 - `DODO_PRODUCT_PLAN_MAP` — optional JSON map from real Dodo `pdt_...` product IDs to `starter` / `growth` / `agency` / `enterprise`
 - `APP_URL` — canonical production URL (e.g. `https://aitrafficgravity.com`)
+- `DOMAINS_ADMIN_TOKEN` — optional (`>=16` chars) server-side admin bearer token for `/api/domains`, `/api/domains/[id]`, `/api/domains/[id]/rotate-key`, and `/api/telemetry` (otherwise requires Supabase Auth JWT + `org_members` RBAC)
+- `CLOUDFLARE_ACCOUNT_ID` — 32-hex Cloudflare Account ID (enables Workers KV key-hash sync/revocation and live D1 `/api/telemetry`)
+- `CLOUDFLARE_KV_NAMESPACE_ID` — 32-hex Workers KV namespace ID (enables automatic `keyhash:<sha256>` `PUT`/`DELETE` sync on domain register/rotate/delete)
+- `CLOUDFLARE_D1_DATABASE_ID` — Cloudflare D1 database UUID (enables live `GET /api/telemetry` hourly rollups in `/dashboard`)
+- `CLOUDFLARE_API_TOKEN` — scoped Cloudflare API token with Workers KV Edit and D1 Read permissions (if unset, `/api/domains` KV sync reports `skipped` and `/api/telemetry` fails closed with `503`)
 
 Verify webhook fail-closed behavior before setting the keys, then verify idempotency after setting them:
 1. Before configuring `DODO_PAYMENTS_WEBHOOK_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`, `POST /api/webhooks/dodo` returns `503` with `Cache-Control: no-store`.

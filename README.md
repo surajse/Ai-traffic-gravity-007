@@ -6,14 +6,14 @@
 
 Open-source, white-minimalist **AI Traffic Control Plane** for verified AI crawler telemetry, deterministic `0–100` GEO auditing, edge policy routing (including HTTP 402), and cookie-less AI referral attribution.
 
-> **Status note:** The control plane is live at `https://aitrafficgravity.com` with Supabase Postgres RLS (`0001_init_rls.sql` + `0002_harden_rls.sql`), Cloudflare D1/R2/KV + Edge Worker, encrypted daily R2 Postgres backups, and verified live Dodo Payments webhooks. Full setup and release steps are documented in [`DEPLOY.md`](./DEPLOY.md).
+> **Status note:** The control plane is live at `https://aitrafficgravity.com` with Supabase Postgres RLS (`0001_init_rls.sql` + `0002_harden_rls.sql`), full self-serve domain CRUD (`POST`/`GET`/`PATCH`/`DELETE /api/domains`, `rotate-key`) with Cloudflare KV key-hash sync/revocation, live Cloudflare D1 telemetry API/UI (`GET /api/telemetry`), shareable `/audit/[domain]` reports, encrypted daily R2 Postgres backups, and verified live Dodo Payments webhooks. Full setup and release steps are documented in [`DEPLOY.md`](./DEPLOY.md).
 
 ## What's Included
 
-- **Landing Page & Live Scanner (`/`)** — SSRF-guarded deterministic `0–100` Gravity Score scanner with sample audit preview, 10-check breakdown, and generated `llms.txt` / `robots.txt` / JSON-LD artifacts.
-- **5-Screen Control Plane** — Overview (`/dashboard`), Live AI Traffic (`/traffic`), Gravity Auditor (`/audit`), Edge Policies (`/policies`), and Settings & Billing (`/settings`) with `Cmd+K` command palette and slide-over inspection drawer.
+- **Landing Page, Live Scanner (`/`) & Shareable Reports (`/audit/[domain]`)** — SSRF-guarded deterministic `0–100` Gravity Score scanner with sample audit preview, 10-check breakdown, generated `llms.txt` / `robots.txt` / JSON-LD artifacts, and `noindex` shareable reports with embeddable badge copy controls.
+- **5-Screen Control Plane** — Overview (`/dashboard` with live Cloudflare D1 `LiveTelemetryPanel`), Live AI Traffic (`/traffic`), Gravity Auditor (`/audit`), Edge Policies (`/policies`), and Settings & Billing (`/settings` with live `DomainProvisioningPanel` supporting `POST`/`GET`/`PATCH`/`DELETE`, one-time `atg_live_` reveal, `rotate-key`, and KV revocation status), plus `Cmd+K` command palette and slide-over inspection drawer.
 - **Verified AI Bot Reference (`/bots` & `/bots/[slug]`)** — Searchable directory and 16 static/SSR crawler profile pages with `TechArticle` JSON-LD, verification methods, policy matrices, and copy-paste `robots.txt` snippets.
-- **GEO/SEO Dogfooding** — `/llms.txt`, `/llms-full.txt`, `/docs.md`, `/robots.txt`, `/sitemap.xml`, and XML-escaped cached SVG badges (`/api/badge/[domain]`).
+- **GEO/SEO Dogfooding** — `/llms.txt`, `/llms-full.txt`, `/docs.md`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, and XML-escaped cached SVG badges (`/api/badge/[domain]`).
 - **MIT Developer Packages (`packages/`)**
   - `packages/edge-sdk` — Fail-open, zero-cookie edge middleware (`waitUntil()`, `<= 1500ms` timeout abort, `<= 100` batch cap) and cookie-less AI referral beacon.
   - `packages/mcp-server` — JSON-RPC 2.0 MCP tool handler (`audit_site_gravity`, `lookup_ai_bot`, `generate_robots_policy`) with SSRF protection and `stdio` bin (`gravity-mcp`).
@@ -43,8 +43,8 @@ Open `http://localhost:3000`.
 ## Verification Commands
 
 ```bash
-# Typecheck, lint (0 warnings), and run all 84 deterministic/RLS/billing/SDK/MCP/CLI/packaging tests
-npm run typecheck && npm run lint -- --max-warnings 0 && npm test
+# Typecheck, lint (0 warnings), and run all 112 deterministic/RLS/billing/domain/KV/D1/SDK/MCP/CLI/packaging tests
+npm run build:packages && npm run typecheck && npm run lint -- --max-warnings 0 && npm test
 
 # Build standalone MIT ESM bundles (dist/*.js + dist/*.d.ts) and smoke-test on plain Node.js >=20
 npm run build:packages
