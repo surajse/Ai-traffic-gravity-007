@@ -9,6 +9,7 @@ import {
   deleteDomainWithKvRevocation,
   extractBearerToken,
   generateIngestKey,
+  listCallerOrganizations,
   listDomainRecords,
   loadSupabaseDomainConfig,
   rotateDomainIngestKey,
@@ -948,6 +949,117 @@ test('PolicySyncPanel uses memory-only password input, supports round-trip load/
   const storeSource = fs.readFileSync(path.join(process.cwd(), 'lib/store.tsx'), 'utf8');
   assert.match(storeSource, /hydrateDomainPolicy/);
 });
+
+test('listCallerOrganizations enforces fail-closed 503/401, protects admin tenants, and returns sanitized user memberships', async () => {
+  const unconfigured = await listCallerOrganizations(`Bearer ${SAMPLE_ADMIN_TOKEN}`, null);
+  assert.equal(unconfigured.statusCode, 503);
+
+  const missingBearer = await listCallerOrganizations(null, SAMPLE_CONFIG);
+  assert.equal(missingBearer.statusCode, 401);
+
+  let adminFetched = false;
+  const adminRes = await listCallerOrganizations(
+    `Bearer ${SAMPLE_ADMIN_TOKEN}`,
+    SAMPLE_CONFIG,
+    async () => {
+      adminFetched = true;
+      return new Response('[]', { status: 200 });
+    }
+  );
+  assert.equal(adminFetched, false);
+  assert.equal(adminRes.statusCode, 200);
+  if (adminRes.statusCode !== 200) return;
+  assert.deepEqual(adminRes.body, { mode: 'admin', organizations: [] });
+
+  const rejectedJwt = await listCallerOrganizations(
+    'Bearer expired.jwt.fixture',
+    SAMPLE_CONFIG,
+    async () => new Response(JSON.stringify({ message: 'invalid JWT' }), { status: 401 })
+  );
+  assert.equal(rejectedJwt.statusCode, 401);
+
+  let capturedMembershipUrl = '';
+  const userRes = await listCallerOrganizations(
+    'Bearer valid.jwt.fixture',
+    SAMPLE_CONFIG,
+    async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: SAMPLE_USER_ID }), { status: 200 });
+      }
+      capturedMembershipUrl = url;
+      return new Response(
+        JSON.stringify([
+          {
+            role: 'owner',
+            organizations: {
+              id: SAMPLE_ORG_ID,
+              name: 'Acme Analytics',
+              slug: 'acme-analytics',
+              plan: 'growth',
+              subscription_status: 'active',
+              current_period_end: '2027-02-01T00:00:00Z',
+              past_due_ends_at: null,
+            },
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+  );
+
+  assert.equal(userRes.statusCode, 200);
+  if (userRes.statusCode !== 200) return;
+  assert.equal(capturedMembershipUrl.includes(`user_id=eq.${SAMPLE_USER_ID}`), true);
+  assert.equal(capturedMembershipUrl.includes('dodo_customer_id'), false);
+  assert.equal(capturedMembershipUrl.includes('dodo_subscription_id'), false);
+  assert.equal(capturedMembershipUrl.includes('flagged_for_review'), false);
+  assert.deepEqual(userRes.body, {
+    mode: 'user',
+    userId: SAMPLE_USER_ID,
+    organizations: [
+      {
+        id: SAMPLE_ORG_ID,
+        name: 'Acme Analytics',
+        slug: 'acme-analytics',
+        role: 'owner',
+        plan: 'growth',
+        subscriptionStatus: 'active',
+        currentPeriodEnd: '2027-02-01T00:00:00Z',
+        pastDueEndsAt: null,
+      },
+    ],
+  });
+  const serialized = JSON.stringify(userRes.body);
+  assert.equal(serialized.includes('dodo_customer_id'), false);
+  assert.equal(serialized.includes('dodo_subscription_id'), false);
+});
+
+test('GET /api/orgs route and lib/store.tsx memory-only liveSession keep tokens out of browser storage', () => {
+  const routeSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/api/orgs/route.ts'),
+    'utf8'
+  );
+  assert.match(routeSource, /export const runtime = 'nodejs'/);
+  assert.match(routeSource, /export async function GET/);
+  assert.match(routeSource, /listCallerOrganizations/);
+  assert.match(routeSource, /'Cache-Control': 'no-store'/);
+  assert.equal(/dodo_customer_id|dodo_subscription_id/.test(routeSource), false);
+
+  const storeSource = fs.readFileSync(path.join(process.cwd(), 'lib/store.tsx'), 'utf8');
+  assert.match(storeSource, /export interface LiveConsoleSession/);
+  assert.match(storeSource, /liveSession:\s*LiveConsoleSession/);
+  assert.match(storeSource, /setLiveSession:\s*\(next:\s*Partial<LiveConsoleSession>\)\s*=>\s*void/);
+  assert.match(storeSource, /clearLiveSession:\s*\(\)\s*=>\s*void/);
+  assert.match(storeSource, /localStorage\.setItem\(STORAGE_KEY,\s*JSON\.stringify\(state\)\)/);
+  assert.equal(/sessionStorage/.test(storeSource), false);
+  assert.equal(/document\.cookie/.test(storeSource), false);
+
+  const storedStateBlock = storeSource.match(/interface StoredState \{[\s\S]*?\}/)?.[0] ?? '';
+  assert.equal(storedStateBlock.includes('liveSession'), false);
+  assert.equal(storedStateBlock.includes('bearerToken'), false);
+});
+
 
 
 

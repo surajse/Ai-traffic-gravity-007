@@ -45,10 +45,23 @@ const DEFAULT_STATE: StoredState = {
   sampleDataActive: true,
 };
 
+export interface LiveConsoleSession {
+  orgId: string;
+  bearerToken: string;
+}
+
+const EMPTY_LIVE_SESSION: LiveConsoleSession = {
+  orgId: '',
+  bearerToken: '',
+};
+
 interface GravityContextValue extends StoredState {
   activeDomain: DomainRecord;
   activeEvents: RawTelemetryEvent[];
   latestAudit: GravityAuditResult | null;
+  liveSession: LiveConsoleSession;
+  setLiveSession: (next: Partial<LiveConsoleSession>) => void;
+  clearLiveSession: () => void;
   setActiveDomainId: (id: string) => void;
   addOrSelectDomainFromAudit: (audit: GravityAuditResult) => void;
   recordAudit: (audit: GravityAuditResult) => void;
@@ -74,6 +87,7 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<StoredState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [liveSession, setLiveSessionState] = useState<LiveConsoleSession>(EMPTY_LIVE_SESSION);
 
   useEffect(() => {
     let active = true;
@@ -318,6 +332,17 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, billing: next }));
   }, []);
 
+  const setLiveSession = useCallback((next: Partial<LiveConsoleSession>) => {
+    setLiveSessionState((prev) => ({
+      orgId: typeof next.orgId === 'string' ? next.orgId : prev.orgId,
+      bearerToken: typeof next.bearerToken === 'string' ? next.bearerToken : prev.bearerToken,
+    }));
+  }, []);
+
+  const clearLiveSession = useCallback(() => {
+    setLiveSessionState(EMPTY_LIVE_SESSION);
+  }, []);
+
   const activeDomain = useMemo(
     () => state.domains.find((d) => d.id === state.activeDomainId) ?? state.domains[0],
     [state.domains, state.activeDomainId]
@@ -341,6 +366,9 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
       activeDomain,
       activeEvents,
       latestAudit,
+      liveSession,
+      setLiveSession,
+      clearLiveSession,
       setActiveDomainId,
       addOrSelectDomainFromAudit,
       recordAudit,
@@ -360,6 +388,9 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
       activeDomain,
       activeEvents,
       latestAudit,
+      liveSession,
+      setLiveSession,
+      clearLiveSession,
       setActiveDomainId,
       addOrSelectDomainFromAudit,
       recordAudit,

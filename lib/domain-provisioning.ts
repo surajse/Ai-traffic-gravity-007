@@ -941,4 +941,171 @@ export async function updateDomainPolicyPreset(
   }
 }
 
+export const SafeOrgDetailsSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(1),
+  slug: z.string().trim().min(1),
+  plan: z.enum(['free', 'starter', 'growth', 'agency', 'enterprise']),
+  subscription_status: z.enum([
+    'inactive',
+    'active',
+    'past_due',
+    'on_hold',
+    'paused',
+    'cancelled',
+  ]),
+  current_period_end: z.string().datetime({ offset: true }).nullable().default(null),
+  past_due_ends_at: z.string().datetime({ offset: true }).nullable().default(null),
+});
+
+export const SafeOrgMembershipRowSchema = z.object({
+  role: z.enum(['owner', 'admin', 'member']),
+  organizations: SafeOrgDetailsSchema.nullable(),
+});
+
+export interface CallerOrganization {
+  id: string;
+  name: string;
+  slug: string;
+  role: 'owner' | 'admin' | 'member';
+  plan: 'free' | 'starter' | 'growth' | 'agency' | 'enterprise';
+  subscriptionStatus:
+    | 'inactive'
+    | 'active'
+    | 'past_due'
+    | 'on_hold'
+    | 'paused'
+    | 'cancelled';
+  currentPeriodEnd: string | null;
+  pastDueEndsAt: string | null;
+}
+
+export type ListCallerOrganizationsResponse =
+  | { mode: 'admin'; organizations: [] }
+  | { mode: 'user'; userId: string; organizations: CallerOrganization[] };
+
+const SAFE_ORG_MEMBERSHIP_SELECT =
+  'role,organizations(id,name,slug,plan,subscription_status,current_period_end,past_due_ends_at)';
+
+export async function listCallerOrganizations(
+  authorizationHeader: string | null,
+  config: SupabaseDomainConfig | null,
+  fetchImpl: typeof fetch = fetch
+): Promise<DomainApiResult<ListCallerOrganizationsResponse>> {
+  if (!config) {
+    return {
+      statusCode: 503,
+      body: {
+        error:
+          'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for organization lookup.',
+        blocked: true,
+      },
+    };
+  }
+
+  const token = extractBearerToken(authorizationHeader);
+  if (!token) {
+    return {
+      statusCode: 401,
+      body: { error: 'Missing or invalid Authorization Bearer token.' },
+    };
+  }
+
+  if (config.adminToken && timingSafeTokenMatch(token, config.adminToken)) {
+    return {
+      statusCode: 200,
+      body: {
+        mode: 'admin',
+        organizations: [],
+      },
+    };
+  }
+
+  try {
+    const authUserRes = await fetchImpl(`${config.supabaseUrl}/auth/v1/user`, {
+      method: 'GET',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey, {
+        Authorization: `Bearer ${token}`,
+      }),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (authUserRes.status === 401 || authUserRes.status === 403) {
+      return {
+        statusCode: 401,
+        body: { error: 'Unauthorized caller token.' },
+      };
+    }
+
+    if (!authUserRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to verify caller identity.' },
+      };
+    }
+
+    const parsedUser = SupabaseAuthUserSchema.safeParse(await authUserRes.json());
+    if (!parsedUser.success) {
+      return {
+        statusCode: 401,
+        body: { error: 'Invalid caller identity response.' },
+      };
+    }
+
+    const userId = parsedUser.data.id;
+    const membershipsUrl = `${config.supabaseUrl}/rest/v1/org_members?select=${SAFE_ORG_MEMBERSHIP_SELECT}&user_id=eq.${encodeURIComponent(userId)}&order=created_at.asc`;
+    const membershipsRes = await fetchImpl(membershipsUrl, {
+      method: 'GET',
+      headers: buildSupabaseRestHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(POSTGREST_TIMEOUT_MS),
+    });
+
+    if (!membershipsRes.ok) {
+      return {
+        statusCode: 502,
+        body: { error: 'Failed to query organization memberships.' },
+      };
+    }
+
+    const parsedRows = z
+      .array(SafeOrgMembershipRowSchema)
+      .safeParse(await membershipsRes.json());
+    if (!parsedRows.success) {
+      return {
+        statusCode: 502,
+        body: { error: 'Organization membership response failed schema validation.' },
+      };
+    }
+
+    const organizations: CallerOrganization[] = [];
+    for (const row of parsedRows.data) {
+      if (!row.organizations) continue;
+      organizations.push({
+        id: row.organizations.id,
+        name: row.organizations.name,
+        slug: row.organizations.slug,
+        role: row.role,
+        plan: row.organizations.plan,
+        subscriptionStatus: row.organizations.subscription_status,
+        currentPeriodEnd: row.organizations.current_period_end,
+        pastDueEndsAt: row.organizations.past_due_ends_at,
+      });
+    }
+
+    return {
+      statusCode: 200,
+      body: {
+        mode: 'user',
+        userId,
+        organizations,
+      },
+    };
+  } catch {
+    return {
+      statusCode: 502,
+      body: { error: 'Organization lookup request failed.' },
+    };
+  }
+}
+
 
