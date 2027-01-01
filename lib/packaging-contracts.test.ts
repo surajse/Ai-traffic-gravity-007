@@ -237,6 +237,7 @@ test('mutating API routes enforce Cache-Control: no-store and generate-fixes val
     'app/api/domains/[id]/rotate-key/route.ts',
     'app/api/generate-fixes/route.ts',
     'app/api/ingest/route.ts',
+    'app/api/telemetry/route.ts',
     'app/api/webhooks/dodo/route.ts',
   ]) {
     assert.equal(fileExists(routePath), true, `${routePath} must exist`);
