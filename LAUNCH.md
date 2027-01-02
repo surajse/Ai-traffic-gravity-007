@@ -1,8 +1,8 @@
 # AI Traffic Gravity — Open-Source Launch Kit (`LAUNCH.md`)
 
-Ready-to-post launch copy grounded strictly in verified facts from Milestones 1–75 (`https://aitrafficgravity.com`, `https://github.com/surajse/Ai-traffic-gravity-007`).
+Ready-to-post launch copy grounded strictly in verified facts from Milestones 1–76 (`https://aitrafficgravity.com`, `https://github.com/surajse/Ai-traffic-gravity-007`).
 
-> **Zero invented metrics:** Every number below comes from verified tests, builds, or live production checks (`125/125` unit/contract tests, 44 consecutive green CI runs `#106`–`#149`, `100/100` deterministic Grade `A` on `aitrafficgravity.com`, 16 verified AI crawlers).
+> **Zero invented metrics:** Every number below comes from verified tests, builds, or live production checks (`125/125` unit/contract tests, 45 consecutive green CI runs `#106`–`#150`, `100/100` deterministic Grade `A` on `aitrafficgravity.com`, 16 verified AI crawlers).
 
 ---
 
@@ -119,7 +119,7 @@ https://github.com/surajse/Ai-traffic-gravity-007
 - [x] Live production control plane verified (`https://aitrafficgravity.com`, `HTTP/2 200`, responsive Playwright checks at `1440px` & `390px` with `overflow: false` and `0` console errors)
 - [x] Security verified (`POST /api/audit` SSRF `400`, webhook invalid-sig `401` `no-store`, `/api/domains` CRUD & `rotate-key` fail-closed `401` `no-store`, SVG CSP `sandbox`, `/.well-known/security.txt` `200`, console `noindex`)
 - [x] Infrastructure verified (Supabase RLS `0001` + `0002`, Cloudflare KV/D1/R2 Edge Worker auth, daily encrypted R2 Postgres backup green, live Dodo webhook idempotency verified)
-- [x] Automated suite & CI green (`125/125` tests, standalone `dist/` builds, 44 consecutive green GitHub Actions CI runs `#106`–`#149`, Publish MIT Packages dry-run `#1` green)
+- [x] Automated suite & CI green (`125/125` tests, standalone `dist/` builds, 45 consecutive green GitHub Actions CI runs `#106`–`#150`, Publish MIT Packages dry-run `#1` green)
 - [x] Live README badges added (CI status, Gravity Score SVG linked to `/audit/aitrafficgravity.com`, MIT / AGPL-3.0 license)
 - [ ] Optional: add `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_KV_NAMESPACE_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_API_TOKEN`, and `DOMAINS_ADMIN_TOKEN` in Vercel to activate live KV sync and `/api/telemetry`
 - [ ] Optional: run GitHub Actions **Publish MIT Packages** with `dry_run: false` once `NPM_TOKEN` or Trusted Publisher is configured
