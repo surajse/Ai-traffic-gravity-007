@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -62,6 +62,17 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
   const estimatedMonthly = 18420 + activeEvents.length * 140;
   const usageRatio = Math.min(100, Math.round((estimatedMonthly / activeDomain.monthlyEventsLimit) * 100));
 
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
   const sidebarContent = (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between border-b border-[#E5E7EB] px-4">
@@ -100,7 +111,10 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
 
         <button
           type="button"
-          onClick={() => setCommandOpen(true)}
+          onClick={() => {
+            setMobileNavOpen(false);
+            setCommandOpen(true);
+          }}
           className="mt-2 flex w-full items-center justify-between rounded-[6px] border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-[#64748B] transition-colors hover:border-[#D1D5DB] hover:text-[#0F172A]"
         >
           <span className="flex items-center gap-2">
@@ -192,6 +206,9 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
 
       {mobileNavOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Console navigation menu"
           className="fixed inset-0 z-50 flex bg-[#0F172A]/25 lg:hidden"
           onClick={() => setMobileNavOpen(false)}
         >

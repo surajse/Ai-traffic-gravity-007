@@ -1255,6 +1255,11 @@ test('Milestone 84/86 ConsoleShell surfaces live past_due grace-period banner, s
   assert.match(shellSource, /Live organization past due grace period/);
   assert.match(shellSource, /Local simulator past due grace period/);
   assert.match(shellSource, /Local simulator: payment past due/);
+  assert.match(shellSource, /role="dialog"/);
+  assert.match(shellSource, /aria-modal="true"/);
+  assert.match(shellSource, /aria-label="Console navigation menu"/);
+  assert.match(shellSource, /e\.key === 'Escape'[\s\S]*?setMobileNavOpen\(false\)/);
+  assert.match(shellSource, /setMobileNavOpen\(false\);\s*setCommandOpen\(true\);/);
   assert.equal(/dodo_customer_id|dodo_subscription_id/.test(shellSource), false);
   assert.equal(/localStorage/.test(shellSource), false);
   assert.equal(/sessionStorage/.test(shellSource), false);
