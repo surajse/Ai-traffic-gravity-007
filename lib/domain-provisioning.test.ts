@@ -1195,22 +1195,23 @@ test('Milestone 75 shared memory-only discoveredOrgs sync and live billing summa
   assert.equal(/document\.cookie/.test(settingsSource), false);
 });
 
-test('Milestone 79 WorkspaceSessionBar formats subscriptionStatus and uses semantic status colors without browser storage', () => {
+test('Milestone 79/82 WorkspaceSessionBar and /settings share formatSubscriptionStatus and getSubscriptionStatusTone from @/lib/billing-state without browser storage', () => {
   const barSource = fs.readFileSync(
     path.join(process.cwd(), 'components/WorkspaceSessionBar.tsx'),
     'utf8'
   );
-
-  assert.match(barSource, /function formatSubscriptionStatus\(status: string\): string/);
-  assert.match(barSource, /function getSubscriptionStatusToneClass\(status: string\): string/);
-  assert.match(barSource, /case 'active':[\s\S]*case 'trialing':[\s\S]*return 'text-\[#059669\]'/);
-  assert.match(barSource, /case 'past_due':[\s\S]*return 'text-\[#D97706\]'/);
-  assert.match(barSource, /case 'cancelled':[\s\S]*case 'on_hold':[\s\S]*return 'text-\[#DC2626\]'/);
-  assert.match(barSource, /case 'paused':[\s\S]*case 'inactive':[\s\S]*return 'text-\[#64748B\]'/);
-
+  assert.match(barSource, /from '@\/lib\/billing-state'/);
+  assert.match(barSource, /formatSubscriptionStatus/);
+  assert.match(barSource, /getSubscriptionStatusTone/);
+  assert.equal(/function formatSubscriptionStatus/.test(barSource), false);
+  assert.equal(/function getSubscriptionStatusTone/.test(barSource), false);
+  assert.match(barSource, /positive:\s*'text-\[#059669\]'/);
+  assert.match(barSource, /warning:\s*'text-\[#D97706\]'/);
+  assert.match(barSource, /danger:\s*'text-\[#DC2626\]'/);
+  assert.match(barSource, /neutral:\s*'text-\[#64748B\]'/);
   assert.match(
     barSource,
-    /getSubscriptionStatusToneClass\(\s*selectedKnownOrg\.subscriptionStatus\s*\)/
+    /getSubscriptionStatusTone\(selectedKnownOrg\.subscriptionStatus\)/
   );
   assert.match(
     barSource,
@@ -1225,6 +1226,16 @@ test('Milestone 79 WorkspaceSessionBar formats subscriptionStatus and uses seman
   assert.equal(/localStorage/.test(barSource), false);
   assert.equal(/sessionStorage/.test(barSource), false);
   assert.equal(/document\.cookie/.test(barSource), false);
+
+  const settingsSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/settings/page.tsx'),
+    'utf8'
+  );
+  assert.match(settingsSource, /from '@\/lib\/billing-state'/);
+  assert.match(settingsSource, /formatSubscriptionStatus/);
+  assert.match(settingsSource, /getSubscriptionStatusTone/);
+  assert.equal(/function formatSubscriptionStatus/.test(settingsSource), false);
+  assert.match(settingsSource, /neutral:\s*'border-\[#E5E7EB\] bg-\[#F4F5F7\] text-\[#64748B\]'/);
 });
 
 

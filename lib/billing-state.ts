@@ -284,3 +284,32 @@ export function applyDodoWebhookTransition(
     }
   }
 }
+
+export type SubscriptionStatusTone = 'positive' | 'warning' | 'danger' | 'neutral';
+
+export function formatSubscriptionStatus(status: string): string {
+  return status
+    .trim()
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+export function getSubscriptionStatusTone(status: string): SubscriptionStatusTone {
+  switch (status.trim().toLowerCase()) {
+    case 'active':
+    case 'trialing':
+      return 'positive';
+    case 'past_due':
+      return 'warning';
+    case 'cancelled':
+    case 'on_hold':
+      return 'danger';
+    case 'paused':
+    case 'inactive':
+    default:
+      return 'neutral';
+  }
+}
+

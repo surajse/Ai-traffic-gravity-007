@@ -10,9 +10,21 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import {
+  formatSubscriptionStatus,
+  getSubscriptionStatusTone,
+  type SubscriptionStatusTone,
+} from '@/lib/billing-state';
 import { useGravity, type DiscoveredLiveDomain, type DiscoveredLiveOrg } from '@/lib/store';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STATUS_TONE_TEXT_CLASS: Record<SubscriptionStatusTone, string> = {
+  positive: 'text-[#059669]',
+  warning: 'text-[#D97706]',
+  danger: 'text-[#DC2626]',
+  neutral: 'text-[#64748B]',
+};
 
 function isDiscoveredOrganization(value: unknown): value is DiscoveredLiveOrg {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -41,31 +53,6 @@ function isDiscoveredDomain(value: unknown): value is DiscoveredLiveDomain {
   }
   const obj = value as Record<string, unknown>;
   return typeof obj.id === 'string' && typeof obj.hostname === 'string';
-}
-
-function formatSubscriptionStatus(status: string): string {
-  return status
-    .split('_')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
-}
-
-function getSubscriptionStatusToneClass(status: string): string {
-  switch (status.toLowerCase()) {
-    case 'active':
-    case 'trialing':
-      return 'text-[#059669]';
-    case 'past_due':
-      return 'text-[#D97706]';
-    case 'cancelled':
-    case 'on_hold':
-      return 'text-[#DC2626]';
-    case 'paused':
-    case 'inactive':
-    default:
-      return 'text-[#64748B]';
-  }
 }
 
 export function WorkspaceSessionBar() {
@@ -285,9 +272,9 @@ export function WorkspaceSessionBar() {
             Organization UUID{' '}
             {selectedKnownOrg ? (
               <span
-                className={`font-mono text-[11px] font-normal ${getSubscriptionStatusToneClass(
-                  selectedKnownOrg.subscriptionStatus
-                )}`}
+                className={`font-mono text-[11px] font-normal ${
+                  STATUS_TONE_TEXT_CLASS[getSubscriptionStatusTone(selectedKnownOrg.subscriptionStatus)]
+                }`}
               >
                 · {selectedKnownOrg.plan} ({formatSubscriptionStatus(selectedKnownOrg.subscriptionStatus)})
               </span>

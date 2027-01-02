@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   applyDodoWebhookTransition,
+  formatSubscriptionStatus,
+  getSubscriptionStatusTone,
   isSupportedDodoEventType,
   parseProductPlanMap,
 } from './billing-state';
@@ -241,3 +243,34 @@ test('Dodo real payload supports next_billing_date, subscription_id service_peri
   assert.equal(mismatchRenew.periodExtended, false);
   assert.equal(mismatchRenew.nextState.currentPeriodEnd, '2027-02-28T16:33:00.862315Z');
 });
+
+test('formatSubscriptionStatus and getSubscriptionStatusTone handle all billing statuses consistently', () => {
+  const cases: Array<[string, string, 'positive' | 'warning' | 'danger' | 'neutral']> = [
+    ['active', 'Active', 'positive'],
+    ['trialing', 'Trialing', 'positive'],
+    ['past_due', 'Past Due', 'warning'],
+    ['cancelled', 'Cancelled', 'danger'],
+    ['on_hold', 'On Hold', 'danger'],
+    ['paused', 'Paused', 'neutral'],
+    ['inactive', 'Inactive', 'neutral'],
+    ['PAST_DUE', 'Past Due', 'warning'],
+    ['On_Hold', 'On Hold', 'danger'],
+    ['  Active  ', 'Active', 'positive'],
+    ['pending_review', 'Pending Review', 'neutral'],
+    ['', '', 'neutral'],
+  ];
+
+  for (const [input, expectedLabel, expectedTone] of cases) {
+    assert.equal(
+      formatSubscriptionStatus(input),
+      expectedLabel,
+      `Expected formatSubscriptionStatus("${input}") === "${expectedLabel}"`
+    );
+    assert.equal(
+      getSubscriptionStatusTone(input),
+      expectedTone,
+      `Expected getSubscriptionStatusTone("${input}") === "${expectedTone}"`
+    );
+  }
+});
+

@@ -9,33 +9,26 @@ import {
   type HealthChecks,
 } from '@/components/IntegrationReadinessCard';
 import { WorkspaceSessionBar } from '@/components/WorkspaceSessionBar';
-import { applyDodoWebhookTransition, type DodoWebhookEvent } from '@/lib/billing-state';
+import {
+  applyDodoWebhookTransition,
+  formatSubscriptionStatus,
+  getSubscriptionStatusTone,
+  type DodoWebhookEvent,
+  type SubscriptionStatusTone,
+} from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 
 type SdkTab = 'nextjs' | 'cloudflare' | 'astro' | 'express' | 'html';
 
-function formatSubscriptionStatus(status: string): string {
-  return status
-    .split('_')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
-}
+const STATUS_BADGE_CLASS_BY_TONE: Record<SubscriptionStatusTone, string> = {
+  positive: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]',
+  warning: 'border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]',
+  danger: 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]',
+  neutral: 'border-[#E5E7EB] bg-[#F4F5F7] text-[#64748B]',
+};
 
 function getStatusBadgeClass(status: string): string {
-  switch (status.toLowerCase()) {
-    case 'active':
-    case 'trialing':
-      return 'border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]';
-    case 'past_due':
-      return 'border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]';
-    case 'on_hold':
-    case 'paused':
-    case 'cancelled':
-      return 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]';
-    default:
-      return 'border-[#E5E7EB] bg-[#F4F5F7] text-[#475569]';
-  }
+  return STATUS_BADGE_CLASS_BY_TONE[getSubscriptionStatusTone(status)];
 }
 
 function formatUtcDate(iso: string | null): string | null {
