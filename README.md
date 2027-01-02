@@ -6,7 +6,7 @@
 
 Open-source, white-minimalist **AI Traffic Control Plane** for verified AI crawler telemetry, deterministic `0–100` GEO auditing, edge policy routing (including HTTP 402), and cookie-less AI referral attribution.
 
-> **Status note:** The control plane is live at `https://aitrafficgravity.com` (**58 consecutive green CI runs `#106`–`#163`**) with Supabase Postgres RLS (`0001_init_rls.sql` + `0002_harden_rls.sql`), full self-serve domain CRUD (`POST`/`GET`/`PATCH`/`DELETE /api/domains`, `rotate-key`) with Cloudflare KV key-hash sync/revocation, live Cloudflare D1 telemetry API/UI (`GET /api/telemetry`), shareable `/audit/[domain]` reports, encrypted daily R2 Postgres backups, and verified live Dodo Payments webhooks. Full setup and release steps are documented in [`DEPLOY.md`](./DEPLOY.md).
+> **Status note:** The control plane is live at `https://aitrafficgravity.com` (**59 consecutive green CI runs `#106`–`#164`**) with Supabase Postgres RLS (`0001_init_rls.sql` + `0002_harden_rls.sql`), full self-serve domain CRUD (`POST`/`GET`/`PATCH`/`DELETE /api/domains`, `rotate-key`) with Cloudflare KV key-hash sync/revocation, live Cloudflare D1 telemetry API/UI (`GET /api/telemetry`), shareable `/audit/[domain]` reports, encrypted daily R2 Postgres backups, and verified live Dodo Payments webhooks. Full setup and release steps are documented in [`DEPLOY.md`](./DEPLOY.md).
 
 ## What's Included
 
