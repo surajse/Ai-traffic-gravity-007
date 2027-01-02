@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import {
   applyDodoWebhookTransition,
   formatSubscriptionStatus,
+  formatUtcDate,
   getSubscriptionStatusTone,
   isSupportedDodoEventType,
   parseProductPlanMap,
@@ -274,3 +275,12 @@ test('formatSubscriptionStatus and getSubscriptionStatusTone handle all billing 
   }
 });
 
+test('formatUtcDate formats ISO timestamps and handles offsets, null, empty, and unparseable inputs', () => {
+  assert.equal(formatUtcDate('2027-01-15T18:30:00.000Z'), '2027-01-15 18:30 UTC');
+  assert.equal(formatUtcDate('2027-01-15T13:30:00-05:00'), '2027-01-15 18:30 UTC');
+  assert.equal(formatUtcDate('  2027-02-01T00:00:45+00:00  '), '2027-02-01 00:00 UTC');
+  assert.equal(formatUtcDate(null), null);
+  assert.equal(formatUtcDate(''), null);
+  assert.equal(formatUtcDate('   '), null);
+  assert.equal(formatUtcDate('not-a-date'), 'not-a-date');
+});

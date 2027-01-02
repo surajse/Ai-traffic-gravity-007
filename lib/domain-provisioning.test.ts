@@ -1238,23 +1238,35 @@ test('Milestone 79/82 WorkspaceSessionBar and /settings share formatSubscription
   assert.match(settingsSource, /neutral:\s*'border-\[#E5E7EB\] bg-\[#F4F5F7\] text-\[#64748B\]'/);
 });
 
-test('Milestone 84 ConsoleShell surfaces live past_due grace-period banner with pastDueEndsAt ahead of labeled local simulator fallback', () => {
+test('Milestone 84/86 ConsoleShell surfaces live past_due grace-period banner, syncs sidebar plan, and shares formatUtcDate from @/lib/billing-state', () => {
   const shellSource = fs.readFileSync(
     path.join(process.cwd(), 'components/console-shell.tsx'),
     'utf8'
   );
+  assert.match(shellSource, /import \{ formatUtcDate \} from '@\/lib\/billing-state'/);
+  assert.equal(/function formatUtcDate/.test(shellSource), false);
   assert.match(shellSource, /liveSession/);
   assert.match(shellSource, /liveSession\.discoveredOrgs/);
+  assert.match(shellSource, /activeLiveOrg \? activeLiveOrg\.plan : billing\.plan/);
+  assert.match(shellSource, />\s*Live\s*<\/span>/);
   assert.match(shellSource, /activeLiveOrg\?\.subscriptionStatus\.toLowerCase\(\)\s*===\s*'past_due'/);
   assert.match(shellSource, /activeLiveOrg\.pastDueEndsAt/);
   assert.match(shellSource, /activeLiveOrg\.name/);
   assert.match(shellSource, /Live organization past due grace period/);
   assert.match(shellSource, /Local simulator past due grace period/);
   assert.match(shellSource, /Local simulator: payment past due/);
-  assert.match(shellSource, /formatUtcDate/);
   assert.equal(/dodo_customer_id|dodo_subscription_id/.test(shellSource), false);
   assert.equal(/localStorage/.test(shellSource), false);
   assert.equal(/sessionStorage/.test(shellSource), false);
   assert.equal(/document\.cookie/.test(shellSource), false);
+
+  const settingsSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/settings/page.tsx'),
+    'utf8'
+  );
+  assert.match(settingsSource, /formatUtcDate/);
+  assert.equal(/function formatUtcDate/.test(settingsSource), false);
+  assert.match(settingsSource, /formatSubscriptionStatus\(billing\.status\)/);
+  assert.equal(settingsSource.includes("billing.status.replaceAll('_', ' ')"), false);
 });
 

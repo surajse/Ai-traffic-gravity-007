@@ -12,6 +12,7 @@ import { WorkspaceSessionBar } from '@/components/WorkspaceSessionBar';
 import {
   applyDodoWebhookTransition,
   formatSubscriptionStatus,
+  formatUtcDate,
   getSubscriptionStatusTone,
   type DodoWebhookEvent,
   type SubscriptionStatusTone,
@@ -29,13 +30,6 @@ const STATUS_BADGE_CLASS_BY_TONE: Record<SubscriptionStatusTone, string> = {
 
 function getStatusBadgeClass(status: string): string {
   return STATUS_BADGE_CLASS_BY_TONE[getSubscriptionStatusTone(status)];
-}
-
-function formatUtcDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return iso;
-  return new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 }
 
 export default function SettingsPage() {
@@ -313,7 +307,7 @@ app.use(gravityExpress({
           </div>
           <div className="text-left sm:text-right">
             <p className="font-mono text-sm font-semibold capitalize text-[#0F172A]">
-              {billing.plan} · {billing.status.replaceAll('_', ' ')}
+              {billing.plan} · {formatSubscriptionStatus(billing.status)}
             </p>
             <p className="text-[11px] text-[#64748B]">
               {billing.processedWebhookIds.length} local simulator transitions logged

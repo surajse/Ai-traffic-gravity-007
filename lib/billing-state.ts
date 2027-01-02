@@ -313,3 +313,11 @@ export function getSubscriptionStatusTone(status: string): SubscriptionStatusTon
   }
 }
 
+export function formatUtcDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) return trimmed;
+  return new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}

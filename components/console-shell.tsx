@@ -15,6 +15,7 @@ import {
   Shield,
   X,
 } from 'lucide-react';
+import { formatUtcDate } from '@/lib/billing-state';
 import { useGravity } from '@/lib/store';
 import { CommandPalette } from './command-palette';
 
@@ -37,13 +38,6 @@ const SECONDARY_ITEMS = [
   { href: '/bots', label: 'Bot Directory', icon: Bot },
   { href: '/docs', label: 'Documentation', icon: BookOpen },
 ];
-
-function formatUtcDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return iso;
-  return new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-}
 
 export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleShellProps) {
   const pathname = usePathname();
@@ -162,9 +156,18 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
       </nav>
 
       <div className="border-t border-[#E5E7EB] p-4">
-        <div className="flex items-center justify-between text-xs text-[#475569]">
-          <span className="font-medium capitalize">{billing.plan} plan</span>
-          <span className="font-mono tabular-nums text-[11px] text-[#94A3B8]">{usageRatio}%</span>
+        <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium capitalize">
+            <span className="truncate">{activeLiveOrg ? activeLiveOrg.plan : billing.plan} plan</span>
+            {activeLiveOrg && (
+              <span className="shrink-0 rounded-[4px] border border-[#A7F3D0] bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-normal normal-case leading-none text-[#059669]">
+                Live
+              </span>
+            )}
+          </span>
+          <span className="shrink-0 font-mono tabular-nums text-[11px] text-[#94A3B8]">
+            {usageRatio}%
+          </span>
         </div>
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
           <div
