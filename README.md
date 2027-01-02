@@ -43,7 +43,7 @@ Open `http://localhost:3000`.
 ## Verification Commands
 
 ```bash
-# Typecheck, lint (0 warnings), and run all 125 deterministic/RLS/billing/orgs/domain/KV/D1/health/SDK/MCP/CLI/packaging tests
+# Typecheck, lint (0 warnings), and run all 126 deterministic/RLS/billing/orgs/domain/KV/D1/health/SDK/MCP/CLI/packaging tests
 npm run build:packages && npm run typecheck && npm run lint -- --max-warnings 0 && npm test
 
 # Build standalone MIT ESM bundles (dist/*.js + dist/*.d.ts) and smoke-test on plain Node.js >=20
