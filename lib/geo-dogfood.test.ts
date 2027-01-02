@@ -145,9 +145,14 @@ test('docs page, /docs.md, and /llms-full.txt document v1.1 API endpoints and /a
       '/api/health',
       '/api/orgs',
       'WorkspaceSessionBar',
+      'ConsoleShell',
+      'activeLiveOrg',
+      'formatSubscriptionStatus',
+      'formatUtcDate',
       'discoveredOrgs',
       'live billing summary',
       'pastDueEndsAt',
+      'Local simulator',
       'Load Domains',
       'domainId',
       'discoveredDomains',
@@ -161,6 +166,8 @@ test('docs page, /docs.md, and /llms-full.txt document v1.1 API endpoints and /a
     ]) {
       assert.equal(content.includes(token), true, `Expected ${label} to document "${token}"`);
     }
+    assert.match(content, /Live[`']?\s+plan/i, `Expected ${label} to document ConsoleShell Live plan indicator`);
+    assert.match(content, /Paused.*Inactive/i, `Expected ${label} to document neutral slate Paused/Inactive tone`);
     assert.match(content, /zero Dodo IDs/i, `Expected ${label} to document zero Dodo IDs exposed`);
     assert.match(content, /memory-only/i, `Expected ${label} to document memory-only console session`);
     assert.equal(content.includes('TODO'), false, `Unexpected TODO placeholder in ${label}`);
