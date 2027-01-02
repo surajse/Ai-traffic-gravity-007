@@ -38,6 +38,13 @@ const SECONDARY_ITEMS = [
   { href: '/docs', label: 'Documentation', icon: BookOpen },
 ];
 
+function formatUtcDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  return new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
 export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleShellProps) {
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -47,8 +54,16 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
     setActiveDomainId,
     activeEvents,
     billing,
+    liveSession,
     setCommandOpen,
   } = useGravity();
+
+  const activeLiveOrg =
+    liveSession.discoveredOrgs.find(
+      (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
+    ) ?? null;
+  const isLivePastDue = activeLiveOrg?.subscriptionStatus.toLowerCase() === 'past_due';
+  const liveGraceEndsAt = isLivePastDue ? formatUtcDate(activeLiveOrg.pastDueEndsAt) : null;
 
   const estimatedMonthly = 18420 + activeEvents.length * 140;
   const usageRatio = Math.min(100, Math.round((estimatedMonthly / activeDomain.monthlyEventsLimit) * 100));
@@ -208,14 +223,37 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
 
-        {billing.status === 'past_due' && (
-          <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] sm:px-8">
-            Payment past due — paid features remain active during the grace period.{' '}
+        {isLivePastDue && activeLiveOrg ? (
+          <div
+            role="status"
+            aria-label="Live organization past due grace period"
+            className="break-words border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] sm:px-8"
+          >
+            <span className="font-semibold">{activeLiveOrg.name}</span>: payment past due — paid
+            features remain active during the grace period
+            {liveGraceEndsAt ? (
+              <>
+                {' '}
+                until <span className="font-mono font-medium tabular-nums">{liveGraceEndsAt}</span>
+              </>
+            ) : null}
+            .{' '}
             <Link href="/settings" className="font-semibold underline">
               Review billing state
             </Link>
           </div>
-        )}
+        ) : billing.status === 'past_due' ? (
+          <div
+            role="status"
+            aria-label="Local simulator past due grace period"
+            className="break-words border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] sm:px-8"
+          >
+            Local simulator: payment past due — paid features remain active during the grace period.{' '}
+            <Link href="/settings" className="font-semibold underline">
+              Review billing state
+            </Link>
+          </div>
+        ) : null}
 
         <main className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
       </div>
