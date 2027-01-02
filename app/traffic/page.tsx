@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Download, Search, X, Zap } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
@@ -16,15 +16,32 @@ export default function TrafficPage() {
   const [engineFilter, setEngineFilter] = useState<'all' | BotEngine>('all');
   const [verifiedFilter, setVerifiedFilter] = useState<'all' | 'verified' | 'unverified'>('all');
   const [selectedEvent, setSelectedEvent] = useState<RawTelemetryEvent | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const closeDrawerButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const openEventDrawer = useCallback((event: RawTelemetryEvent, trigger?: HTMLElement | null) => {
+    lastTriggerRef.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setSelectedEvent(event);
+  }, []);
+
+  const closeEventDrawer = useCallback(() => {
+    setSelectedEvent(null);
+    lastTriggerRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     if (!selectedEvent) return;
+    closeDrawerButtonRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedEvent(null);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeEventDrawer();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedEvent]);
+  }, [closeEventDrawer, selectedEvent]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -188,7 +205,13 @@ export default function TrafficPage() {
                   return (
                     <tr
                       key={event.id}
-                      onClick={() => setSelectedEvent(event)}
+                      onClick={(e) => {
+                        const rowButton = e.currentTarget.querySelector('button');
+                        openEventDrawer(
+                          event,
+                          rowButton instanceof HTMLElement ? rowButton : e.currentTarget
+                        );
+                      }}
                       className="h-10 cursor-pointer transition-colors hover:bg-[#FAFAFB]"
                     >
                       <td className="px-5 py-2.5">
@@ -196,7 +219,7 @@ export default function TrafficPage() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedEvent(event);
+                            openEventDrawer(event, e.currentTarget);
                           }}
                           className="text-left font-medium text-[#0F172A] hover:text-[#2563EB]"
                         >
@@ -244,10 +267,10 @@ export default function TrafficPage() {
       {selectedEvent && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/20 backdrop-blur-[1px]"
-          onClick={() => setSelectedEvent(null)}
+          onClick={closeEventDrawer}
           role="dialog"
           aria-modal="true"
-          aria-label="Inspect telemetry event"
+          aria-labelledby="traffic-drawer-title"
         >
           <div
             className="flex h-full w-full max-w-[440px] flex-col border-l border-[#E5E7EB] bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.06)]"
@@ -256,11 +279,14 @@ export default function TrafficPage() {
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <div>
                 <p className="font-mono text-[11px] text-[#64748B]">{selectedEvent.id}</p>
-                <h2 className="text-base font-semibold text-[#0F172A]">{selectedEvent.botName}</h2>
+                <h2 id="traffic-drawer-title" className="text-base font-semibold text-[#0F172A]">
+                  {selectedEvent.botName}
+                </h2>
               </div>
               <button
+                ref={closeDrawerButtonRef}
                 type="button"
-                onClick={() => setSelectedEvent(null)}
+                onClick={closeEventDrawer}
                 aria-label="Close inspection drawer"
                 className="rounded-[6px] p-1.5 text-[#64748B] hover:bg-[#F4F5F7] hover:text-[#0F172A]"
               >

@@ -287,3 +287,21 @@ test('components/LiveTelemetryPanel.tsx queries /api/telemetry with memory-only 
   assert.match(trafficSource, /LiveTelemetryPanel/);
 });
 
+test('Milestone 95 app/traffic/page.tsx hardens inspection drawer ARIA labelling, close-button focus, and focus restoration', () => {
+  const trafficSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/traffic/page.tsx'),
+    'utf8'
+  );
+  assert.match(trafficSource, /lastTriggerRef/);
+  assert.match(trafficSource, /closeDrawerButtonRef/);
+  assert.match(trafficSource, /openEventDrawer/);
+  assert.match(trafficSource, /closeEventDrawer/);
+  assert.match(trafficSource, /closeDrawerButtonRef\.current\?\.focus\(\)/);
+  assert.match(trafficSource, /lastTriggerRef\.current\?\.focus\(\)/);
+  assert.match(trafficSource, /aria-labelledby="traffic-drawer-title"/);
+  assert.match(trafficSource, /id="traffic-drawer-title"/);
+  assert.match(trafficSource, /e\.key === 'Escape'[\s\S]*?closeEventDrawer\(\)/);
+  assert.match(trafficSource, /onClick=\{closeEventDrawer\}/);
+  assert.equal(/localStorage|sessionStorage|document\.cookie/.test(trafficSource), false);
+});
+
