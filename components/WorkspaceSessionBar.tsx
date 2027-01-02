@@ -43,6 +43,31 @@ function isDiscoveredDomain(value: unknown): value is DiscoveredLiveDomain {
   return typeof obj.id === 'string' && typeof obj.hostname === 'string';
 }
 
+function formatSubscriptionStatus(status: string): string {
+  return status
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function getSubscriptionStatusToneClass(status: string): string {
+  switch (status.toLowerCase()) {
+    case 'active':
+    case 'trialing':
+      return 'text-[#059669]';
+    case 'past_due':
+      return 'text-[#D97706]';
+    case 'cancelled':
+    case 'on_hold':
+      return 'text-[#DC2626]';
+    case 'paused':
+    case 'inactive':
+    default:
+      return 'text-[#64748B]';
+  }
+}
+
 export function WorkspaceSessionBar() {
   const { liveSession, setLiveSession, clearLiveSession } = useGravity();
   const [discoveringOrgs, setDiscoveringOrgs] = useState(false);
@@ -259,8 +284,12 @@ export function WorkspaceSessionBar() {
           <span className="block text-xs font-medium text-[#0F172A]">
             Organization UUID{' '}
             {selectedKnownOrg ? (
-              <span className="font-mono text-[11px] font-normal text-[#059669]">
-                · {selectedKnownOrg.plan} ({selectedKnownOrg.subscriptionStatus})
+              <span
+                className={`font-mono text-[11px] font-normal ${getSubscriptionStatusToneClass(
+                  selectedKnownOrg.subscriptionStatus
+                )}`}
+              >
+                · {selectedKnownOrg.plan} ({formatSubscriptionStatus(selectedKnownOrg.subscriptionStatus)})
               </span>
             ) : UUID_REGEX.test(liveSession.orgId.trim()) ? (
               <span className="font-mono text-[11px] font-normal text-[#2563EB]">· active</span>
@@ -369,7 +398,8 @@ export function WorkspaceSessionBar() {
             <option value="">Custom Organization UUID...</option>
             {liveSession.discoveredOrgs.map((org) => (
               <option key={org.id} value={org.id}>
-                {org.name} ({org.plan} · {org.subscriptionStatus} · {org.role}) — {org.id}
+                {org.name} ({org.plan} · {formatSubscriptionStatus(org.subscriptionStatus)} ·{' '}
+                {org.role}) — {org.id}
               </option>
             ))}
           </select>

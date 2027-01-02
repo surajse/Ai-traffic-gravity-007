@@ -1195,3 +1195,36 @@ test('Milestone 75 shared memory-only discoveredOrgs sync and live billing summa
   assert.equal(/document\.cookie/.test(settingsSource), false);
 });
 
+test('Milestone 79 WorkspaceSessionBar formats subscriptionStatus and uses semantic status colors without browser storage', () => {
+  const barSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/WorkspaceSessionBar.tsx'),
+    'utf8'
+  );
+
+  assert.match(barSource, /function formatSubscriptionStatus\(status: string\): string/);
+  assert.match(barSource, /function getSubscriptionStatusToneClass\(status: string\): string/);
+  assert.match(barSource, /case 'active':[\s\S]*case 'trialing':[\s\S]*return 'text-\[#059669\]'/);
+  assert.match(barSource, /case 'past_due':[\s\S]*return 'text-\[#D97706\]'/);
+  assert.match(barSource, /case 'cancelled':[\s\S]*case 'on_hold':[\s\S]*return 'text-\[#DC2626\]'/);
+  assert.match(barSource, /case 'paused':[\s\S]*case 'inactive':[\s\S]*return 'text-\[#64748B\]'/);
+
+  assert.match(
+    barSource,
+    /getSubscriptionStatusToneClass\(\s*selectedKnownOrg\.subscriptionStatus\s*\)/
+  );
+  assert.match(
+    barSource,
+    /formatSubscriptionStatus\(selectedKnownOrg\.subscriptionStatus\)/
+  );
+  assert.match(barSource, /formatSubscriptionStatus\(org\.subscriptionStatus\)/);
+  assert.equal(
+    barSource.includes('· {selectedKnownOrg.plan} ({selectedKnownOrg.subscriptionStatus})'),
+    false
+  );
+  assert.equal(barSource.includes('({org.plan} · {org.subscriptionStatus}'), false);
+  assert.equal(/localStorage/.test(barSource), false);
+  assert.equal(/sessionStorage/.test(barSource), false);
+  assert.equal(/document\.cookie/.test(barSource), false);
+});
+
+
