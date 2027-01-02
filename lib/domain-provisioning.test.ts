@@ -1151,3 +1151,47 @@ test('Milestone 70 shared memory-only domainId and discoveredDomains sync across
     assert.equal(/document\.cookie/.test(panelSource), false);
   }
 });
+
+test('Milestone 75 shared memory-only discoveredOrgs sync and live billing summary on /settings', () => {
+  const storeSource = fs.readFileSync(path.join(process.cwd(), 'lib/store.tsx'), 'utf8');
+  assert.match(storeSource, /export interface DiscoveredLiveOrg/);
+  assert.match(storeSource, /discoveredOrgs:\s*DiscoveredLiveOrg\[\]/);
+  assert.match(storeSource, /discoveredOrgs:\s*Array\.isArray\(next\.discoveredOrgs\)/);
+  assert.equal(/dodo_customer_id|dodo_subscription_id/.test(storeSource), false);
+
+  const storedStateBlock = storeSource.match(/interface StoredState \{[\s\S]*?\}/)?.[0] ?? '';
+  assert.equal(storedStateBlock.includes('discoveredOrgs'), false);
+  assert.equal(storedStateBlock.includes('discoveredDomains'), false);
+  assert.equal(storedStateBlock.includes('orgId'), false);
+  assert.equal(storedStateBlock.includes('domainId'), false);
+  assert.equal(storedStateBlock.includes('liveSession'), false);
+  assert.equal(storedStateBlock.includes('bearerToken'), false);
+
+  const barSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/WorkspaceSessionBar.tsx'),
+    'utf8'
+  );
+  assert.match(barSource, /liveSession\.discoveredOrgs/);
+  assert.match(barSource, /discoveredOrgs:\s*parsed/);
+  assert.equal(/useState<DiscoveredOrganization/.test(barSource), false);
+  assert.equal(/dodo_customer_id|dodo_subscription_id/.test(barSource), false);
+  assert.equal(/localStorage/.test(barSource), false);
+  assert.equal(/sessionStorage/.test(barSource), false);
+  assert.equal(/document\.cookie/.test(barSource), false);
+
+  const settingsSource = fs.readFileSync(
+    path.join(process.cwd(), 'app/settings/page.tsx'),
+    'utf8'
+  );
+  assert.match(settingsSource, /liveSession\.discoveredOrgs/);
+  assert.match(settingsSource, /Live organization billing summary/);
+  assert.match(settingsSource, /past_due/);
+  assert.match(settingsSource, /pastDueEndsAt/);
+  assert.match(settingsSource, /currentPeriodEnd/);
+  assert.match(settingsSource, /Grace period active/);
+  assert.equal(/dodo_customer_id|dodo_subscription_id/.test(settingsSource), false);
+  assert.equal(/localStorage/.test(settingsSource), false);
+  assert.equal(/sessionStorage/.test(settingsSource), false);
+  assert.equal(/document\.cookie/.test(settingsSource), false);
+});
+

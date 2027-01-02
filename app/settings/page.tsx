@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, RefreshCw, Send } from 'lucide-react';
+import { AlertTriangle, Check, Copy, RefreshCw, Send } from 'lucide-react';
 import { ConsoleShell } from '@/components/console-shell';
 import { DomainProvisioningPanel } from '@/components/DomainProvisioningPanel';
 import {
@@ -14,14 +14,50 @@ import { useGravity } from '@/lib/store';
 
 type SdkTab = 'nextjs' | 'cloudflare' | 'astro' | 'express' | 'html';
 
+function formatSubscriptionStatus(status: string): string {
+  return status
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function getStatusBadgeClass(status: string): string {
+  switch (status.toLowerCase()) {
+    case 'active':
+    case 'trialing':
+      return 'border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]';
+    case 'past_due':
+      return 'border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]';
+    case 'on_hold':
+    case 'paused':
+    case 'cancelled':
+      return 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]';
+    default:
+      return 'border-[#E5E7EB] bg-[#F4F5F7] text-[#475569]';
+  }
+}
+
+function formatUtcDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  return new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
 export default function SettingsPage() {
-  const { activeDomain, rotateApiKey, billing, setBillingState } = useGravity();
+  const { activeDomain, rotateApiKey, billing, setBillingState, liveSession } = useGravity();
   const [sdkTab, setSdkTab] = useState<SdkTab>('nextjs');
   const [copied, setCopied] = useState<string | null>(null);
   const [testingIngest, setTestingIngest] = useState(false);
   const [ingestResult, setIngestResult] = useState<string | null>(null);
   const [webhookLog, setWebhookLog] = useState<string[]>([]);
   const [liveChecks, setLiveChecks] = useState<HealthChecks | null>(null);
+
+  const activeLiveOrg =
+    liveSession.discoveredOrgs.find(
+      (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
+    ) ?? null;
 
   const snippet = (() => {
     const key = activeDomain.ingestKeyPrefix;
@@ -282,15 +318,67 @@ app.use(gravityExpress({
               )}
             </p>
           </div>
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <p className="font-mono text-sm font-semibold capitalize text-[#0F172A]">
               {billing.plan} · {billing.status.replaceAll('_', ' ')}
             </p>
             <p className="text-[11px] text-[#64748B]">
-              {billing.processedWebhookIds.length} state transitions logged
+              {billing.processedWebhookIds.length} local simulator transitions logged
             </p>
           </div>
         </div>
+
+        {activeLiveOrg && (
+          <div
+            aria-label="Live organization billing summary"
+            className="mt-4 min-w-0 rounded-[8px] border border-[#E5E7EB] bg-[#FAFAFB] p-4"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-[#64748B]">
+                  Live organization · Read-only
+                </p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-[#0F172A]">
+                  {activeLiveOrg.name}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#475569]">
+                  Role: {activeLiveOrg.role} · Plan:{' '}
+                  <span className="capitalize text-[#0F172A]">{activeLiveOrg.plan}</span>
+                  {activeLiveOrg.currentPeriodEnd
+                    ? ` · Period end: ${formatUtcDate(activeLiveOrg.currentPeriodEnd)}`
+                    : ''}
+                </p>
+              </div>
+              <span
+                className={`inline-flex w-fit shrink-0 items-center rounded-[6px] border px-2.5 py-1 font-mono text-[11px] font-medium ${getStatusBadgeClass(
+                  activeLiveOrg.subscriptionStatus
+                )}`}
+              >
+                {formatSubscriptionStatus(activeLiveOrg.subscriptionStatus)}
+              </span>
+            </div>
+
+            {activeLiveOrg.subscriptionStatus.toLowerCase() === 'past_due' && (
+              <div
+                role="status"
+                className="mt-3 flex items-start gap-2 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]"
+                  strokeWidth={1.5}
+                />
+                <span className="min-w-0 break-words">
+                  Grace period active: paid access stays enabled during{' '}
+                  <span className="font-mono">past_due</span>
+                  {activeLiveOrg.pastDueEndsAt
+                    ? ` until ${formatUtcDate(activeLiveOrg.pastDueEndsAt)}`
+                    : ''}{' '}
+                  while payment retries complete.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 border-t border-[#E5E7EB] pt-5">
           <p className="text-xs font-medium text-[#475569]">

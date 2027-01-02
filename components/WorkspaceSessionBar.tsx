@@ -10,22 +10,11 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useGravity, type DiscoveredLiveDomain } from '@/lib/store';
-
-interface DiscoveredOrganization {
-  id: string;
-  name: string;
-  slug: string;
-  role: string;
-  plan: string;
-  subscriptionStatus: string;
-  currentPeriodEnd: string | null;
-  pastDueEndsAt: string | null;
-}
+import { useGravity, type DiscoveredLiveDomain, type DiscoveredLiveOrg } from '@/lib/store';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isDiscoveredOrganization(value: unknown): value is DiscoveredOrganization {
+function isDiscoveredOrganization(value: unknown): value is DiscoveredLiveOrg {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false;
   }
@@ -36,7 +25,13 @@ function isDiscoveredOrganization(value: unknown): value is DiscoveredOrganizati
     typeof obj.slug === 'string' &&
     typeof obj.role === 'string' &&
     typeof obj.plan === 'string' &&
-    typeof obj.subscriptionStatus === 'string'
+    typeof obj.subscriptionStatus === 'string' &&
+    (obj.currentPeriodEnd === null ||
+      obj.currentPeriodEnd === undefined ||
+      typeof obj.currentPeriodEnd === 'string') &&
+    (obj.pastDueEndsAt === null ||
+      obj.pastDueEndsAt === undefined ||
+      typeof obj.pastDueEndsAt === 'string')
   );
 }
 
@@ -53,11 +48,10 @@ export function WorkspaceSessionBar() {
   const [discoveringOrgs, setDiscoveringOrgs] = useState(false);
   const [loadingDomains, setLoadingDomains] = useState(false);
   const [discoveryMode, setDiscoveryMode] = useState<'idle' | 'user' | 'admin'>('idle');
-  const [discoveredOrgs, setDiscoveredOrgs] = useState<DiscoveredOrganization[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const selectedKnownOrg = discoveredOrgs.find(
+  const selectedKnownOrg = liveSession.discoveredOrgs.find(
     (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
   );
   const selectedKnownDomain = liveSession.discoveredDomains.find(
@@ -67,6 +61,7 @@ export function WorkspaceSessionBar() {
     liveSession.orgId.trim().length > 0 ||
     liveSession.domainId.trim().length > 0 ||
     liveSession.bearerToken.trim().length > 0 ||
+    liveSession.discoveredOrgs.length > 0 ||
     liveSession.discoveredDomains.length > 0;
   const busy = discoveringOrgs || loadingDomains;
 
@@ -100,14 +95,14 @@ export function WorkspaceSessionBar() {
 
       if (!response.ok) {
         setDiscoveryMode('idle');
-        setDiscoveredOrgs([]);
+        setLiveSession({ discoveredOrgs: [] });
         setError(data.error ?? `Organization discovery failed with HTTP ${response.status}.`);
         return;
       }
 
       if (data.mode === 'admin') {
         setDiscoveryMode('admin');
-        setDiscoveredOrgs([]);
+        setLiveSession({ discoveredOrgs: [] });
         setStatusMessage(
           'Admin token verified. Tenant lists are withheld in admin mode—enter a target Organization UUID manually.'
         );
@@ -115,12 +110,20 @@ export function WorkspaceSessionBar() {
       }
 
       if (data.mode === 'user' && Array.isArray(data.organizations)) {
-        const parsed = data.organizations.filter(isDiscoveredOrganization);
+        const parsed = data.organizations.filter(isDiscoveredOrganization).map((org) => ({
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          role: org.role,
+          plan: org.plan,
+          subscriptionStatus: org.subscriptionStatus,
+          currentPeriodEnd: org.currentPeriodEnd ?? null,
+          pastDueEndsAt: org.pastDueEndsAt ?? null,
+        }));
         setDiscoveryMode('user');
-        setDiscoveredOrgs(parsed);
 
         if (parsed.length === 0) {
-          setLiveSession({ discoveredDomains: [], domainId: '' });
+          setLiveSession({ discoveredOrgs: [], discoveredDomains: [], domainId: '' });
           setStatusMessage('Authenticated user has no organization memberships yet.');
           return;
         }
@@ -128,9 +131,12 @@ export function WorkspaceSessionBar() {
         const currentOrgMatches = parsed.some(
           (org) => org.id.toLowerCase() === liveSession.orgId.trim().toLowerCase()
         );
-        if (!currentOrgMatches) {
-          setLiveSession({ orgId: parsed[0].id, domainId: '', discoveredDomains: [] });
-        }
+        setLiveSession({
+          discoveredOrgs: parsed,
+          ...(currentOrgMatches
+            ? {}
+            : { orgId: parsed[0].id, domainId: '', discoveredDomains: [] }),
+        });
 
         setStatusMessage(
           `Connected: discovered ${parsed.length} ${parsed.length === 1 ? 'organization' : 'organizations'} in memory.`
@@ -216,7 +222,6 @@ export function WorkspaceSessionBar() {
   const handleDisconnect = () => {
     clearLiveSession();
     setDiscoveryMode('idle');
-    setDiscoveredOrgs([]);
     setError(null);
     setStatusMessage(null);
   };
@@ -345,13 +350,13 @@ export function WorkspaceSessionBar() {
         </div>
       </div>
 
-      {discoveryMode === 'user' && discoveredOrgs.length > 0 && (
+      {liveSession.discoveredOrgs.length > 0 && (
         <div className="mt-3 min-w-0">
           <label
             htmlFor="workspace-discovered-org"
             className="mb-1 block text-xs font-medium text-[#0F172A]"
           >
-            Discovered organizations ({discoveredOrgs.length})
+            Discovered organizations ({liveSession.discoveredOrgs.length})
           </label>
           <select
             id="workspace-discovered-org"
@@ -362,7 +367,7 @@ export function WorkspaceSessionBar() {
             className="w-full min-w-0 rounded-[6px] border border-[#E5E7EB] bg-[#FAFAFB] px-3 py-2 text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
           >
             <option value="">Custom Organization UUID...</option>
-            {discoveredOrgs.map((org) => (
+            {liveSession.discoveredOrgs.map((org) => (
               <option key={org.id} value={org.id}>
                 {org.name} ({org.plan} · {org.subscriptionStatus} · {org.role}) — {org.id}
               </option>

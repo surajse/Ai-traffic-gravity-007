@@ -45,6 +45,17 @@ const DEFAULT_STATE: StoredState = {
   sampleDataActive: true,
 };
 
+export interface DiscoveredLiveOrg {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+  plan: string;
+  subscriptionStatus: string;
+  currentPeriodEnd: string | null;
+  pastDueEndsAt: string | null;
+}
+
 export interface DiscoveredLiveDomain {
   id: string;
   hostname: string;
@@ -54,6 +65,7 @@ export interface LiveConsoleSession {
   orgId: string;
   domainId: string;
   bearerToken: string;
+  discoveredOrgs: DiscoveredLiveOrg[];
   discoveredDomains: DiscoveredLiveDomain[];
 }
 
@@ -61,6 +73,7 @@ const EMPTY_LIVE_SESSION: LiveConsoleSession = {
   orgId: '',
   domainId: '',
   bearerToken: '',
+  discoveredOrgs: [],
   discoveredDomains: [],
 };
 
@@ -346,6 +359,9 @@ export function GravityProvider({ children }: { children: React.ReactNode }) {
       orgId: typeof next.orgId === 'string' ? next.orgId : prev.orgId,
       domainId: typeof next.domainId === 'string' ? next.domainId : prev.domainId,
       bearerToken: typeof next.bearerToken === 'string' ? next.bearerToken : prev.bearerToken,
+      discoveredOrgs: Array.isArray(next.discoveredOrgs)
+        ? next.discoveredOrgs
+        : prev.discoveredOrgs,
       discoveredDomains: Array.isArray(next.discoveredDomains)
         ? next.discoveredDomains
         : prev.discoveredDomains,
