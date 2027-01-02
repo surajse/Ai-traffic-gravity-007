@@ -1238,7 +1238,7 @@ test('Milestone 79/82 WorkspaceSessionBar and /settings share formatSubscription
   assert.match(settingsSource, /neutral:\s*'border-\[#E5E7EB\] bg-\[#F4F5F7\] text-\[#64748B\]'/);
 });
 
-test('Milestone 84/86 ConsoleShell surfaces live past_due grace-period banner, syncs sidebar plan, and shares formatUtcDate from @/lib/billing-state', () => {
+test('Milestone 84/86/91/93 ConsoleShell surfaces live past_due grace-period banner, syncs sidebar plan, hardens mobile drawer ARIA/focus return, and labels CommandPalette Esc', () => {
   const shellSource = fs.readFileSync(
     path.join(process.cwd(), 'components/console-shell.tsx'),
     'utf8'
@@ -1255,15 +1255,28 @@ test('Milestone 84/86 ConsoleShell surfaces live past_due grace-period banner, s
   assert.match(shellSource, /Live organization past due grace period/);
   assert.match(shellSource, /Local simulator past due grace period/);
   assert.match(shellSource, /Local simulator: payment past due/);
+  assert.match(shellSource, /mobileMenuButtonRef/);
+  assert.match(shellSource, /id="mobile-console-drawer"/);
+  assert.match(shellSource, /aria-expanded=\{mobileNavOpen\}/);
+  assert.match(shellSource, /aria-controls="mobile-console-drawer"/);
   assert.match(shellSource, /role="dialog"/);
   assert.match(shellSource, /aria-modal="true"/);
   assert.match(shellSource, /aria-label="Console navigation menu"/);
-  assert.match(shellSource, /e\.key === 'Escape'[\s\S]*?setMobileNavOpen\(false\)/);
+  assert.match(shellSource, /mobileMenuButtonRef\.current\?\.focus\(\)/);
+  assert.match(shellSource, /e\.key === 'Escape'[\s\S]*?closeMobileDrawerAndRestoreFocus\(\)/);
+  assert.match(shellSource, /onClick=\{closeMobileDrawerAndRestoreFocus\}/);
   assert.match(shellSource, /setMobileNavOpen\(false\);\s*setCommandOpen\(true\);/);
   assert.equal(/dodo_customer_id|dodo_subscription_id/.test(shellSource), false);
   assert.equal(/localStorage/.test(shellSource), false);
   assert.equal(/sessionStorage/.test(shellSource), false);
   assert.equal(/document\.cookie/.test(shellSource), false);
+
+  const paletteSource = fs.readFileSync(
+    path.join(process.cwd(), 'components/command-palette.tsx'),
+    'utf8'
+  );
+  assert.match(paletteSource, /aria-label="Close command palette"/);
+  assert.equal(/localStorage|sessionStorage|document\.cookie/.test(paletteSource), false);
 
   const settingsSource = fs.readFileSync(
     path.join(process.cwd(), 'app/settings/page.tsx'),

@@ -166,6 +166,7 @@ export function CommandPalette() {
           <button
             type="button"
             onClick={handleClose}
+            aria-label="Close command palette"
             className="whitespace-nowrap shrink-0 rounded-[4px] border border-[#E5E7EB] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B] hover:text-[#0F172A]"
           >
             Esc

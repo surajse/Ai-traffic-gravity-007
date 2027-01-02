@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -42,6 +42,7 @@ const SECONDARY_ITEMS = [
 export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleShellProps) {
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const {
     domains,
     activeDomain,
@@ -62,16 +63,22 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
   const estimatedMonthly = 18420 + activeEvents.length * 140;
   const usageRatio = Math.min(100, Math.round((estimatedMonthly / activeDomain.monthlyEventsLimit) * 100));
 
+  const closeMobileDrawerAndRestoreFocus = useCallback(() => {
+    setMobileNavOpen(false);
+    mobileMenuButtonRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMobileNavOpen(false);
+        e.preventDefault();
+        closeMobileDrawerAndRestoreFocus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileNavOpen]);
+  }, [closeMobileDrawerAndRestoreFocus, mobileNavOpen]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -84,7 +91,7 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
         </Link>
         <button
           type="button"
-          onClick={() => setMobileNavOpen(false)}
+          onClick={closeMobileDrawerAndRestoreFocus}
           aria-label="Close navigation menu"
           className="rounded-[6px] p-1 text-[#475569] hover:bg-[#F4F5F7] lg:hidden"
         >
@@ -206,11 +213,12 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
 
       {mobileNavOpen && (
         <div
+          id="mobile-console-drawer"
           role="dialog"
           aria-modal="true"
           aria-label="Console navigation menu"
           className="fixed inset-0 z-50 flex bg-[#0F172A]/25 lg:hidden"
-          onClick={() => setMobileNavOpen(false)}
+          onClick={closeMobileDrawerAndRestoreFocus}
         >
           <aside
             className="h-full w-[260px] border-r border-[#E5E7EB] bg-[#FAFAFB]"
@@ -225,9 +233,12 @@ export function ConsoleShell({ title, breadcrumb, actions, children }: ConsoleSh
         <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white/90 px-4 py-3 backdrop-blur-md sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
+              ref={mobileMenuButtonRef}
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-console-drawer"
               className="rounded-[6px] border border-[#E5E7EB] p-1.5 text-[#475569] hover:bg-[#F4F5F7] lg:hidden"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
